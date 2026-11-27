@@ -8,6 +8,7 @@ import ScrollReveal from "@/components/shared/ScrollReveal";
 import BannerSlot from "@/components/banners/BannerSlot";
 import { interleaveSponsored } from "@/lib/ad-rotation";
 import { ResponsiveFilterSheet } from "@/components/shared/ResponsiveFilterSheet";
+import { keywordFilter } from "@/lib/search/keyword";
 
 const ENTERTAINMENT_TYPES = [
   "all",
@@ -40,6 +41,8 @@ type PublicService = Pick<
   | "title"
   | "category"
   | "activity_category"
+  | "activity_type"
+  | "description"
   | "location"
   | "photos"
   | "price"
@@ -57,78 +60,59 @@ interface Props {
   services: PublicService[];
 }
 
-function matchesType(s: PublicService, value: string): boolean {
-  const title = s.title.toLowerCase();
-  switch (value) {
-    case "extreme":
-      return (
-        title.includes("ექსტრემალურ") ||
-        title.includes("კვადროცი") ||
-        title.includes("ბურან") ||
-        title.includes("პარაგლ")
-      );
-    case "sport":
-      return (
-        title.includes("თხილამურ") ||
-        title.includes("სნოუბორდ") ||
-        title.includes("ინსტრუქტ") ||
-        title.includes("პეინტბოლ")
-      );
-    case "kids":
-      return (
-        title.includes("საბავშვო") ||
-        title.includes("ბავშვებ") ||
-        title.includes("joyland")
-      );
-    case "family":
-      return (
-        title.includes("საცხენოს") ||
-        title.includes("ჯიპ") ||
-        title.includes("spa") ||
-        title.includes("საუნა")
-      );
-    case "other":
-      return true;
-    default:
-      return true;
-  }
+// activity_type and activity_category hold the Georgian dbLabel the create form
+// stores (create/entertainment/page.tsx). Title words are only a fallback for
+// listings saved without a value. "other" is what no named chip takes.
+interface Chip {
+  stored: string;
+  words: string[];
+}
+const TYPE_CHIPS: Record<string, Chip> = {
+  extreme: {
+    stored: "ექსტრემალური",
+    words: ["ექსტრემალურ", "კვადროცი", "ბურან", "პარაგლ"],
+  },
+  sport: {
+    stored: "სპორტული",
+    words: ["თხილამურ", "სნოუბორდ", "ინსტრუქტ", "პეინტბოლ"],
+  },
+  kids: {
+    stored: "ბავშვებისთვის",
+    words: ["საბავშვო", "ბავშვებ", "joyland"],
+  },
+  family: { stored: "ოჯახისთვის", words: ["საცხენოს", "ჯიპ", "spa", "საუნა"] },
+};
+const SUB_CHIPS: Record<string, Chip> = {
+  inventory: {
+    stored: "ინვენტარი",
+    words: ["გაქირავება", "აღჭურვილ", "თხილამურ"],
+  },
+  horses: { stored: "ცხენები", words: ["ცხენ", "საცხენოს"] },
+  snowmobiles: { stored: "ბურანები", words: ["ბურან"] },
+  quadbikes: { stored: "კვადროციკლები", words: ["კვადროცი"] },
+  buggy: { stored: "ბაგი", words: ["ბაგი"] },
+  sportSchool: { stored: "სპორტსკოლა", words: [] },
+};
+
+function matchesChip(
+  chips: Record<string, Chip>,
+  stored: string | null,
+  title: string,
+  value: string,
+): boolean {
+  const takes = (chip: Chip) =>
+    stored
+      ? stored === chip.stored
+      : chip.words.some((word) => title.toLowerCase().includes(word));
+  return value === "other"
+    ? !Object.values(chips).some(takes)
+    : takes(chips[value]);
 }
 
-// activity_category holds the Georgian dbLabel the create form stores
-// (create/entertainment/page.tsx ACTIVITY_CATEGORIES); title keywords stay as
-// a fallback for listings saved without a category.
-function matchesSubCategory(s: PublicService, value: string): boolean {
-  const title = s.title.toLowerCase();
-  switch (value) {
-    case "inventory":
-      return (
-        s.activity_category === "ინვენტარი" ||
-        title.includes("გაქირავება") ||
-        title.includes("აღჭურვილ") ||
-        title.includes("თხილამურ")
-      );
-    case "horses":
-      return (
-        s.activity_category === "ცხენები" ||
-        title.includes("ცხენ") ||
-        title.includes("საცხენოს")
-      );
-    case "snowmobiles":
-      return s.activity_category === "ბურანები" || title.includes("ბურან");
-    case "quadbikes":
-      return (
-        s.activity_category === "კვადროციკლები" || title.includes("კვადროცი")
-      );
-    case "buggy":
-      return title.includes("ბაგ") || s.activity_category === "ბაგი";
-    case "sportSchool":
-      return s.activity_category === "სპორტსკოლა";
-    case "other":
-      return true;
-    default:
-      return true;
-  }
-}
+const matchesType = (s: PublicService, value: string) =>
+  matchesChip(TYPE_CHIPS, s.activity_type, s.title, value);
+const matchesSubCategory = (s: PublicService, value: string) =>
+  matchesChip(SUB_CHIPS, s.activity_category, s.title, value);
 
 export default function EntertainmentPageClient({ services }: Props) {
   const t = useTranslations("EntertainmentPage");
@@ -139,6 +123,7 @@ export default function EntertainmentPageClient({ services }: Props) {
   const [currentPage, setCurrentPage] = useState(1);
 
   const filtered = useMemo(() => {
+    const matches = keywordFilter(searchQuery);
     return services.filter((s) => {
       if (activeType !== "all" && !matchesType(s, activeType)) return false;
       if (
@@ -146,12 +131,13 @@ export default function EntertainmentPageClient({ services }: Props) {
         !matchesSubCategory(s, activeSubCategory)
       )
         return false;
-      if (
-        searchQuery &&
-        !s.title.toLowerCase().includes(searchQuery.toLowerCase())
-      )
-        return false;
-      return true;
+      return matches({
+        kind: "service",
+        type: s.category,
+        title: s.title,
+        location: s.location,
+        body: [s.description, s.activity_type, s.activity_category].join(" "),
+      });
     });
   }, [services, activeType, activeSubCategory, searchQuery]);
 

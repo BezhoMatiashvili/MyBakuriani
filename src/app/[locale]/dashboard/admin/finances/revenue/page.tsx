@@ -8,6 +8,7 @@ import Modal from "@/components/shared/Modal";
 import DateField from "@/components/shared/DateField";
 import TimeField from "@/components/shared/TimeField";
 import {
+  MAX_EXPORT_ROWS,
   PAYMENT_METHODS,
   PAYMENT_SOURCES,
   RECEIVED_PAYMENT_STATUSES,
@@ -63,6 +64,8 @@ type ListPage = {
   page: number;
   pageSize: number;
   totals: PaymentTotals;
+  /** The totals stop at the row limit. */
+  truncated?: boolean;
 };
 
 type Adjustment = {
@@ -438,6 +441,11 @@ export default function RevenuePage() {
         <EmptyState>{t("common.empty")}</EmptyState>
       ) : (
         <>
+          {data.truncated ? (
+            <Notice tone="warning">
+              {t("export.truncated", { count: MAX_EXPORT_ROWS })}
+            </Notice>
+          ) : null}
           <DataTable
             rows={data.rows}
             rowKey={(row) => `${row.source}:${row.id}`}

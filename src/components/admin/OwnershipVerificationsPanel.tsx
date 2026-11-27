@@ -26,7 +26,11 @@ import { toast } from "sonner";
 import { Skeleton } from "@/components/ui/skeleton";
 import { AdminSearchInput } from "@/components/admin/AdminSearchInput";
 import Modal from "@/components/shared/Modal";
-import { formatDate, formatDateTime, formatPhone } from "@/lib/utils/format";
+import { formatPhone } from "@/lib/utils/format";
+import {
+  useDayFormat,
+  useDayTimeFormat,
+} from "@/components/admin/statuses/shared";
 import {
   MAX_OWNERSHIP_DECISION_NOTE,
   OWNERSHIP_DOCUMENT_CONTENT_TYPES,
@@ -191,6 +195,9 @@ export default function OwnershipVerificationsPanel({
   // Typed reasons survive refreshes and other rows' decisions; a reason is
   // dropped only once its own decision succeeded.
   const [drafts, setDrafts] = useState<Record<string, string>>({});
+  // Tbilisi calendar days, whatever the browser's time zone.
+  const day = useDayFormat();
+  const dayTime = useDayTimeFormat();
 
   const paged = filter !== "pending";
   const view = `${filter}|${query}`;
@@ -452,7 +459,7 @@ export default function OwnershipVerificationsPanel({
                 </p>
                 <p className="text-[12px] font-medium text-[#94A3B8]">
                   {item.status === "approved" ? "დადასტურდა" : "განხილულია"}:{" "}
-                  {formatDate(item.reviewedAt)}
+                  {day(item.reviewedAt)}
                 </p>
                 {item.decisionNote && (
                   <p className="break-words text-[13px] text-[#334155]">
@@ -500,7 +507,7 @@ export default function OwnershipVerificationsPanel({
                 <div className="min-w-0 space-y-2">
                   <OwnerSummary owner={first.owner} />
                   <p className="text-[12px] font-medium text-[#94A3B8]">
-                    გამოგზავნილია {formatDateTime(first.createdAt)} ·{" "}
+                    გამოგზავნილია {dayTime(first.createdAt)} ·{" "}
                     {group.length} განცხადება
                   </p>
                 </div>

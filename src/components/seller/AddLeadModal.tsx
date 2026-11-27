@@ -9,7 +9,11 @@ import {
   LEAD_STAGE_VALUES,
   type LeadStageValue,
 } from "@/lib/supabase/leads";
-import { isValidGePhone, toLocalGePhone } from "@/lib/utils/number";
+import {
+  isValidPhone,
+  toLocalGePhone,
+  toStoredPhone,
+} from "@/lib/utils/number";
 
 export type LeadStage = LeadStageValue;
 
@@ -286,7 +290,7 @@ export default function AddLeadModal({
       setError(t("nameRequired"));
       return;
     }
-    if (clientPhone && !isValidGePhone(clientPhone)) return;
+    if (clientPhone && !isValidPhone(clientPhone)) return;
     setSubmitting(true);
     setError(null);
     try {
@@ -308,7 +312,7 @@ export default function AddLeadModal({
 
       await onSubmit({
         client_name: clientName.trim(),
-        client_phone: clientPhone ? "+995" + clientPhone : undefined,
+        client_phone: clientPhone ? toStoredPhone(clientPhone) : undefined,
         stage,
         priority,
         budget_min:
@@ -403,7 +407,7 @@ export default function AddLeadModal({
                     value={clientPhone}
                     onChange={setClientPhone}
                     error={
-                      clientPhone && !isValidGePhone(clientPhone)
+                      clientPhone && !isValidPhone(clientPhone)
                         ? tShared("invalidPhone")
                         : null
                     }
@@ -556,7 +560,7 @@ export default function AddLeadModal({
                 type="button"
                 onClick={handleSubmit}
                 disabled={
-                  submitting || (!!clientPhone && !isValidGePhone(clientPhone))
+                  submitting || (!!clientPhone && !isValidPhone(clientPhone))
                 }
                 className="rounded-xl bg-[#2563EB] px-7 py-2.5 text-[13px] font-bold text-white shadow-[0_8px_18px_-6px_rgba(37,99,235,0.45)] transition-colors hover:bg-[#1D4ED8] disabled:opacity-60"
               >

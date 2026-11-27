@@ -31,12 +31,13 @@ import { formatSupabaseError } from "@/lib/utils/formatSupabaseError";
 import { readStoredActiveOrgId } from "@/lib/dashboard/orgScope";
 import { updateSelfServiceProfile } from "@/lib/self-service/client";
 import {
-  isValidGeContactPhone,
-  isValidGePhone,
+  isValidContactPhone,
+  isValidPhone,
   isValidCadastralCode,
   parseNumeric,
   sanitizeCadastralCode,
   sanitizeGePhone,
+  toStoredPhone,
 } from "@/lib/utils/number";
 // The form's only currency imports (C55): the NBG rate and money.ts's pure
 // helpers for its rate snapshot, never the visitor's pick.
@@ -800,7 +801,7 @@ function CreateSalePageInner() {
       });
     }
 
-    if (!isValidGeContactPhone(phone)) {
+    if (!isValidContactPhone(phone)) {
       errs.push({ key: "phone", message: tShared("invalidContactPhone") });
     }
 
@@ -945,8 +946,8 @@ function CreateSalePageInner() {
             : {}),
           price_currency: "USD",
         },
-        phone: phone ? `+995${phone}` : null,
-        whatsapp: whatsapp ? `+995${whatsapp}` : null,
+        phone: phone ? toStoredPhone(phone) : null,
+        whatsapp: whatsapp ? toStoredPhone(whatsapp) : null,
         is_for_sale: true,
       };
 
@@ -1069,7 +1070,7 @@ function CreateSalePageInner() {
     areaSqm.trim().length > 0,
     totalPrice.trim().length > 0 || pricePerSqm.trim().length > 0,
     photos.length >= MIN_PHOTOS,
-    isValidGeContactPhone(phone),
+    isValidContactPhone(phone),
   ].filter(Boolean).length;
   const fieldPct = Math.round((requiredFilled / 6) * 100);
 
@@ -1791,7 +1792,7 @@ function CreateSalePageInner() {
                         value={whatsapp}
                         onChange={setWhatsapp}
                         error={
-                          whatsapp && !isValidGePhone(whatsapp)
+                          whatsapp && !isValidPhone(whatsapp)
                             ? tShared("invalidPhone")
                             : null
                         }

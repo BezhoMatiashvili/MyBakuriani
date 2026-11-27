@@ -134,13 +134,117 @@ type Body = {
   target_roles?: string[];
   target_user_ids?: string[];
   include_self?: boolean;
+  /** Only count who a send would reach; nothing is stored or sent. */
+  preview?: boolean;
 };
+
+/** Whether the email dispatcher can send in this environment. */
+function emailReady(config: EmailConfig): boolean {
+  return Boolean(
+    config.deliveryEnabled &&
+      config.resendApiKey &&
+      config.siteUrl &&
+      !(
+        config.allowedRecipients !== "all" &&
+        config.allowedRecipients.size === 0
+      ),
+  );
+}
+
+/**
+ * Users holding a target role (profile role OR the cabinet derived from owned
+ * data), UNION the picked ids, without the sender unless asked. The send and
+ * its preview both come from here, so the shown number is the sent number.
+ */
+async function resolveRecipients(
+  db: Db,
+  adminId: string,
+  targetRoles: Role[],
+  targetUserIds: string[],
+  includeSelf: boolean,
+): Promise<Set<string>> {
+  const recipientIds = new Set<string>(targetUserIds);
+  if (targetRoles.length > 0) {
+    for (const id of await loadAudienceUserIds(db, targetRoles)) {
+      recipientIds.add(id);
+    }
+  }
+  if (!includeSelf) recipientIds.delete(adminId);
+  return recipientIds;
+}
+
+function parseTargets(body: Body) {
+  return {
+    targetRoles: (body.target_roles ?? []).filter((r): r is Role =>
+      VALID_ROLES.has(r),
+    ),
+    targetUserIds: (body.target_user_ids ?? []).filter(
+      (id): id is string => typeof id === "string" && id.length > 0,
+    ),
+  };
+}
+
+// The page's recipient count (it needs no title or text, and sends none, so a
+// preview can never become a send).
+async function previewRecipients(adminId: string, body: Body) {
+  if (
+    (body.channel !== "push" && body.channel !== "email") ||
+    !Array.isArray(body.target_roles) ||
+    !Array.isArray(body.target_user_ids)
+  ) {
+    return Response.json(
+      { error: "channel, target_roles[], target_user_ids[] required" },
+      { status: 400 },
+    );
+  }
+  const db = createServiceClient(adminId);
+  const { targetRoles, targetUserIds } = parseTargets(body);
+  try {
+    const recipientIds = await resolveRecipients(
+      db,
+      adminId,
+      targetRoles,
+      targetUserIds,
+      Boolean(body.include_self),
+    );
+    if (body.channel === "push") {
+      return Response.json({
+        recipients: recipientIds.size,
+        email: null,
+        email_configured: null,
+      });
+    }
+    const config = getEmailConfig();
+    const plan = await planBroadcastEmail(
+      db,
+      config,
+      Array.from(recipientIds),
+      body.email_kind === "service" ? "service" : "marketing",
+    );
+    if ("error" in plan) {
+      return Response.json({ error: plan.error }, { status: 500 });
+    }
+    return Response.json({
+      recipients: recipientIds.size,
+      email: plan.counts,
+      email_configured: emailReady(config),
+    });
+  } catch (e) {
+    return Response.json(
+      { error: e instanceof Error ? e.message : "audience lookup failed" },
+      { status: 500 },
+    );
+  }
+}
 
 export async function POST(req: NextRequest) {
   const guard = await requireAdmin();
   if (!guard.ok) return guard.response;
 
   const body = (await req.json().catch(() => null)) as Body | null;
+  if (body?.preview === true) {
+    return previewRecipients(guard.admin.userId, body);
+  }
   if (
     !body?.severity ||
     !body.channel ||
@@ -170,22 +274,10 @@ export async function POST(req: NextRequest) {
   // Without these the dispatcher sends nothing: refuse instead of recording a
   // broadcast nobody receives.
   const emailConfig = body.channel === "email" ? getEmailConfig() : null;
-  if (
-    emailConfig &&
-    (!emailConfig.deliveryEnabled ||
-      !emailConfig.resendApiKey ||
-      !emailConfig.siteUrl ||
-      (emailConfig.allowedRecipients !== "all" &&
-        emailConfig.allowedRecipients.size === 0))
-  ) {
+  if (emailConfig && !emailReady(emailConfig)) {
     return Response.json({ error: "email_not_configured" }, { status: 503 });
   }
-  const targetRoles = body.target_roles.filter((r): r is Role =>
-    VALID_ROLES.has(r),
-  );
-  const targetUserIds = body.target_user_ids.filter(
-    (id): id is string => typeof id === "string" && id.length > 0,
-  );
+  const { targetRoles, targetUserIds } = parseTargets(body);
   if (targetRoles.length === 0 && targetUserIds.length === 0) {
     return Response.json(
       { error: "at least one role or user must be targeted" },
@@ -195,23 +287,20 @@ export async function POST(req: NextRequest) {
 
   const db = createServiceClient(guard.admin.userId);
 
-  // Resolve recipients: users holding a target role (profile role OR the
-  // cabinet derived from owned data), UNION target_user_ids.
-  const recipientIds = new Set<string>(targetUserIds);
-  if (targetRoles.length > 0) {
-    try {
-      for (const id of await loadAudienceUserIds(db, targetRoles)) {
-        recipientIds.add(id);
-      }
-    } catch (e) {
-      return Response.json(
-        { error: e instanceof Error ? e.message : "audience lookup failed" },
-        { status: 500 },
-      );
-    }
-  }
-  if (!body.include_self) {
-    recipientIds.delete(guard.admin.userId);
+  let recipientIds: Set<string>;
+  try {
+    recipientIds = await resolveRecipients(
+      db,
+      guard.admin.userId,
+      targetRoles,
+      targetUserIds,
+      Boolean(body.include_self),
+    );
+  } catch (e) {
+    return Response.json(
+      { error: e instanceof Error ? e.message : "audience lookup failed" },
+      { status: 500 },
+    );
   }
   if (recipientIds.size === 0) {
     return Response.json(

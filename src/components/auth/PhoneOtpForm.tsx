@@ -130,13 +130,23 @@ export default function PhoneOtpForm({
 
   if (!phone) {
     const landline = isGeLandline(local);
+    // A foreign "+…" number never gets a code; localToE164 would drop its "+".
+    const foreign = local.startsWith("+");
     return (
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          const target = localToE164(local);
+          const target = foreign ? null : localToE164(local);
           if (!target) {
-            setError(t(landline ? "errors.landline" : "errors.invalidPhone"));
+            setError(
+              t(
+                foreign
+                  ? "errors.phoneNotSupported"
+                  : landline
+                    ? "errors.landline"
+                    : "errors.invalidPhone",
+              ),
+            );
             return;
           }
           void send(target);
@@ -151,6 +161,7 @@ export default function PhoneOtpForm({
           <PhoneInput
             id={`${idPrefix}-phone`}
             autoComplete="tel-national"
+            georgianOnly
             value={local}
             onChange={(value) => {
               setLocal(value);

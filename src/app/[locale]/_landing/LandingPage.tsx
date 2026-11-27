@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, useCallback, useRef, useMemo, useEffect } from "react";
-import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { ArrowRight, Video, Flame } from "lucide-react";
 import Image from "next/image";
@@ -11,7 +10,7 @@ import { CARD_BLUR_DATA_URL } from "@/lib/image-blur";
 // default-locale (ka) URL. For en/ru visitors that prefetches the wrong route and
 // then pays a middleware redirect on click. This is the category nav, so it was
 // the worst instance of it on the site.
-import { Link } from "@/i18n/navigation";
+import { Link, useRouter } from "@/i18n/navigation";
 import dynamic from "next/dynamic";
 
 import {

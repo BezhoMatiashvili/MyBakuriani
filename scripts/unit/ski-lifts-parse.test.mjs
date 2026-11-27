@@ -4,7 +4,9 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import {
+  currentReading,
   inventoryResponseFresh,
+  LIFTS_MAX_AGE_MS,
   liftDisplayName,
   parseInventory,
   readInventory,
@@ -170,11 +172,16 @@ const adminCards = () => [
   },
 ];
 
+const CHECKED_AT = "2026-11-27T09:00:07.000Z";
+
+// A feed answer as the site holds it: parsed, plus when it was read.
+const reading = (body) => ({ ...parseInventory(body), checkedAt: CHECKED_AT });
+
 test("withLiveLifts replaces the admin's lifts and date, keeps the rest", () => {
-  const summary = parseInventory(
+  const live = reading(
     withStatuses({ [NODO]: "OPEN", [DEKA]: "DISRUPTED", [SLALOM]: "OPEN" }),
   );
-  const [weather, lifts] = withLiveLifts(adminCards(), summary);
+  const [weather, lifts] = withLiveLifts(adminCards(), live);
   assert.deepEqual(weather, adminCards()[0]);
   assert.deepEqual(lifts.value, {
     ka: "2/12 ღია",
@@ -183,7 +190,8 @@ test("withLiveLifts replaces the admin's lifts and date, keeps the rest", () => 
   });
   assert.equal(lifts.items.length, 12);
   assert.equal(lifts.expandable, true);
-  assert.equal(lifts.updatedAt, "2026-11-04T12:57:48.692Z");
+  // When we read it, not when MTA last verified a lift.
+  assert.equal(lifts.updatedAt, CHECKED_AT);
   // Admin-owned fields stay.
   assert.equal(lifts.redDot, true);
   assert.equal(lifts.icon, "mountain");
@@ -208,7 +216,7 @@ test("withLiveLifts replaces the admin's lifts and date, keeps the rest", () => 
 test("pending lifts get no dot; none open previews every lift", () => {
   const [, lifts] = withLiveLifts(
     adminCards(),
-    parseInventory(withStatuses({ [SLALOM]: "PENDING_CONFIRMATION" })),
+    reading(withStatuses({ [SLALOM]: "PENDING_CONFIRMATION" })),
   );
   const slalom = lifts.items.find((item) => item.id === `lift-${SLALOM}`);
   assert.equal(slalom.status, "none");
@@ -216,8 +224,31 @@ test("pending lifts get no dot; none open previews every lift", () => {
   assert.equal(lifts.subValue.en, "Slalom, Kokhta-Plato…");
 });
 
-test("no live reading leaves the admin cards untouched", () => {
-  assert.deepEqual(withLiveLifts(adminCards(), null), adminCards());
+test("no reading says unavailable, never the admin's lifts", () => {
+  const [weather, lifts] = withLiveLifts(adminCards(), null);
+  assert.deepEqual(weather, adminCards()[0]);
+  assert.equal(lifts.value.ka, "—");
+  assert.equal(lifts.subValue.ka, "მონაცემები მიუწვდომელია");
+  assert.deepEqual(lifts.items, []);
+  assert.equal(lifts.expandable, false);
+  assert.equal(lifts.updatedAt, null);
+  assert.equal(lifts.redDot, true);
+  assert.deepEqual(lifts.label, adminCards()[1].label);
+});
+
+test("a card list without lifts is left alone", () => {
   const noLifts = adminCards().filter((card) => card.id !== "lifts");
-  assert.deepEqual(withLiveLifts(noLifts, parseInventory(fixture())), noLifts);
+  assert.deepEqual(withLiveLifts(noLifts, reading(fixture())), noLifts);
+  assert.deepEqual(withLiveLifts(noLifts, null), noLifts);
+});
+
+test("a reading is shown for at most 2 hours", () => {
+  assert.equal(LIFTS_MAX_AGE_MS, 2 * 60 * 60 * 1000);
+  const live = reading(fixture());
+  const at = Date.parse(CHECKED_AT);
+  assert.equal(currentReading(live, at), live);
+  assert.equal(currentReading(live, at + LIFTS_MAX_AGE_MS), live);
+  assert.equal(currentReading(live, at + LIFTS_MAX_AGE_MS + 1), null);
+  assert.equal(currentReading({ ...live, checkedAt: undefined }, at), null);
+  assert.equal(currentReading(null, at), null);
 });

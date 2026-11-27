@@ -13,7 +13,8 @@
 // itself, so there is no open/closed rule to replay here (the old
 // status.mta.ski pages needed one; that host no longer resolves). The checks
 // below copy MTA's own client: whatever it would refuse to show, we refuse
-// too, and the admin-editable card shows instead.
+// too. Without a current reading the card says the data is unavailable: the
+// admin's hand-kept lifts are never shown.
 
 import type {
   LocalizedText,
@@ -52,6 +53,21 @@ export type LiftsSummary = {
   // Newest lastVerifiedAt among the lifts, as toISOString(), or null.
   verifiedAt: string | null;
 };
+
+// A summary plus when this site read it, as toISOString().
+export type LiftsReading = LiftsSummary & { checkedAt: string };
+
+// An older reading is never shown.
+export const LIFTS_MAX_AGE_MS = 2 * 60 * 60 * 1000;
+
+export function currentReading(
+  reading: LiftsReading | null,
+  now: number = Date.now(),
+): LiftsReading | null {
+  if (!reading) return null;
+  const age = now - Date.parse(reading.checkedAt);
+  return age <= LIFTS_MAX_AGE_MS ? reading : null;
+}
 
 // MTA's own freshness rule (operationalResponseFresh in its bundle): the
 // answer is usable only if the fetched-at time is at most 75 s old (60 s in
@@ -233,37 +249,54 @@ function buildSubtitle(summary: LiftsSummary): LocalizedText {
   return { ka: pick("nameKa"), en: pick("nameEn"), ru: pick("nameEn") };
 }
 
-// Lays the live lifts over the admin's lifts card: count, preview, one row per
-// lift, and the date MTA last verified a lift (the card face prints it in
-// place of the admin's date). The card's presence, label, icon and redDot stay
-// the admin's. No summary (feed down, stale or unreadable): cards unchanged.
+type LiftsCardFields = Pick<
+  StatusCard,
+  "value" | "subValue" | "expandable" | "items" | "updatedAt"
+>;
+
+const NO_READING_FIELDS: LiftsCardFields = {
+  value: { ka: "—", en: "—", ru: "—" },
+  subValue: {
+    ka: "მონაცემები მიუწვდომელია",
+    en: "Data unavailable",
+    ru: "Нет данных",
+  },
+  expandable: false,
+  items: [],
+  updatedAt: null,
+};
+
+function readingFields(reading: LiftsReading): LiftsCardFields {
+  const count = `${reading.openCount}/${reading.total}`;
+  return {
+    value: {
+      ka: `${count} ღია`,
+      en: `${count} open`,
+      ru: `${count} открыты`,
+    },
+    subValue: buildSubtitle(reading),
+    expandable: true,
+    items: reading.lifts.map((lift): StatusCardItem => ({
+      id: `lift-${lift.id}`,
+      label: { ka: lift.nameKa, en: lift.nameEn, ru: lift.nameEn },
+      value: LIFT_STATUS_VIEW[lift.status].text,
+      status: LIFT_STATUS_VIEW[lift.status].status,
+      url: null,
+    })),
+    updatedAt: reading.checkedAt,
+  };
+}
+
+// Lays the reading over the admin's lifts card: count, preview, one row per
+// lift, and when we read it (the card face prints it in place of the admin's
+// date). No reading (feed down, stale or unreadable): the card says so. Only
+// the card's presence, label, icon and redDot stay the admin's.
 export function withLiveLifts(
   cards: StatusCard[],
-  summary: LiftsSummary | null,
+  reading: LiftsReading | null,
 ): StatusCard[] {
-  if (!summary) return cards;
-  const count = `${summary.openCount}/${summary.total}`;
-  const items = summary.lifts.map((lift): StatusCardItem => ({
-    id: `lift-${lift.id}`,
-    label: { ka: lift.nameKa, en: lift.nameEn, ru: lift.nameEn },
-    value: LIFT_STATUS_VIEW[lift.status].text,
-    status: LIFT_STATUS_VIEW[lift.status].status,
-    url: null,
-  }));
+  const fields = reading ? readingFields(reading) : NO_READING_FIELDS;
   return cards.map((card) =>
-    card.id === LIFTS_CARD_ID
-      ? {
-          ...card,
-          value: {
-            ka: `${count} ღია`,
-            en: `${count} open`,
-            ru: `${count} открыты`,
-          },
-          subValue: buildSubtitle(summary),
-          expandable: true,
-          items,
-          updatedAt: summary.verifiedAt,
-        }
-      : card,
+    card.id === LIFTS_CARD_ID ? { ...card, ...fields } : card,
   );
 }

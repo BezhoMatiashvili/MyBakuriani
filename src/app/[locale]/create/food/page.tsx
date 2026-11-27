@@ -28,7 +28,11 @@ import { useAuth } from "@/lib/hooks/useAuth";
 import { useActiveZones } from "@/lib/zones/client";
 import { createClient } from "@/lib/supabase/client";
 import { formatSupabaseError } from "@/lib/utils/formatSupabaseError";
-import { isValidGeContactPhone, sanitizeGePhone } from "@/lib/utils/number";
+import {
+  isValidContactPhone,
+  sanitizeGePhone,
+  toStoredPhone,
+} from "@/lib/utils/number";
 import { safeHttpsUrl } from "@/lib/security";
 import { readMenuPdf, type MenuPdfProblem } from "@/lib/menu-pdf";
 import { scrollToField } from "@/lib/forms/scroll-to-error";
@@ -316,7 +320,7 @@ function CreateFoodPageInner() {
     }
     if (!phone.trim()) {
       errs.push({ key: "phone", message: tShared("enterPhone") });
-    } else if (!isValidGeContactPhone(phone)) {
+    } else if (!isValidContactPhone(phone)) {
       errs.push({ key: "phone", message: tShared("invalidContactPhone") });
     }
     if (menuUrlInput.trim() && !safeHttpsUrl(menuUrlInput.trim())) {
@@ -366,7 +370,7 @@ function CreateFoodPageInner() {
         operating_hours: operatingHours.trim() || null,
         location: zone || exactLocation.trim() || null,
         coords: coords ?? null,
-        phone: phone ? `+995${phone}` : null,
+        phone: phone ? toStoredPhone(phone) : null,
         photos,
       };
 
@@ -399,7 +403,7 @@ function CreateFoodPageInner() {
     zone.length > 0,
     isValidTimeRange(operatingHours),
     photos.length >= MIN_PHOTOS,
-    isValidGeContactPhone(phone),
+    isValidContactPhone(phone),
   ].filter(Boolean).length;
   const progressPercent = Math.max(10, Math.round((requiredFilled / 5) * 100));
 
@@ -697,7 +701,7 @@ function CreateFoodPageInner() {
                 onChange={setPhone}
                 allowLandline
                 error={
-                  phone && !isValidGeContactPhone(phone)
+                  phone && !isValidContactPhone(phone)
                     ? tShared("invalidContactPhone")
                     : invalidFields.has("phone")
                       ? tShared("enterPhone")

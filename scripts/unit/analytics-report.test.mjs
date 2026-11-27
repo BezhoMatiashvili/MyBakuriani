@@ -156,6 +156,9 @@ test("helpers: percent, change, CTR (= C46's ctrPercent), Tbilisi stamps", () =>
   assert.equal(changePercent(5, 0), null);
   assert.equal(changePercent(null, 5), null);
   assert.equal(changePercent(5, undefined), null);
+  // Revenue can be negative (refunds): going from -100 to 50 is a rise.
+  assert.equal(changePercent(50, -100), 150);
+  assert.equal(changePercent(-150, -100), -50);
   for (const impressions of [0, 1, 2, 3, 7, 8, 333, 2000, 4096]) {
     for (const clicks of [0, 1, 2, 5, 37]) {
       assert.equal(

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
 import { RefreshCw, X } from "lucide-react";
@@ -18,7 +18,8 @@ import DateField from "@/components/shared/DateField";
 import DownloadMenu from "@/components/admin/DownloadMenu";
 import { formatDateShort, formatNumber } from "@/lib/utils/format";
 import { BANNER_PLACEMENTS } from "@/lib/banner-placements";
-import { addDays, tbilisiToday } from "@/lib/admin-statuses";
+import { addDays, tbilisiDateOf, tbilisiToday } from "@/lib/admin-statuses";
+import { parseISODate } from "@/components/shared/DateField";
 import {
   BANNER_ANALYTICS_DEFAULT_DAYS,
   BANNER_ANALYTICS_PRESETS,
@@ -65,6 +66,10 @@ function formatActualSov(c: BannerAnalyticsCreative): string {
   return actual === null ? "—" : `${actual.toFixed(1)}%`;
 }
 
+function isoDay(value: string | null): string {
+  return value && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : "";
+}
+
 export default function AdminAdAnalyticsPage() {
   const t = useTranslations("AdminAdAnalytics");
   const tShared = useTranslations("AdminShared");
@@ -80,11 +85,14 @@ export default function AdminAdAnalyticsPage() {
     isBannerSource(initialSource) ? searchParams.get("creative") : null,
   );
   const [placement, setPlacement] = useState("");
+  // A link may also carry the period (the dashboard's ads block does).
+  const [linkedFrom] = useState(() => isoDay(searchParams.get("from")));
+  const [linkedTo] = useState(() => isoDay(searchParams.get("to")));
   const [preset, setPreset] = useState<number | "custom">(
-    BANNER_ANALYTICS_DEFAULT_DAYS,
+    linkedFrom && linkedTo ? "custom" : BANNER_ANALYTICS_DEFAULT_DAYS,
   );
-  const [customFrom, setCustomFrom] = useState("");
-  const [customTo, setCustomTo] = useState("");
+  const [customFrom, setCustomFrom] = useState(linkedFrom);
+  const [customTo, setCustomTo] = useState(linkedTo);
   const [metric, setMetric] = useState<Metric>("impressions");
   const [sortKey, setSortKey] = useState<BannerSortKey>("impressions");
 
@@ -109,8 +117,12 @@ export default function AdminAdAnalyticsPage() {
     return params.toString();
   }, [preset, customFrom, customTo, today, source, placement, creative]);
 
+  // Only the newest request may fill the page: a slower answer for the
+  // previous filter must not overwrite the numbers for this one.
+  const latest = useRef(0);
   const load = useCallback(
     async (qs: string) => {
+      const mine = ++latest.current;
       setLoading(true);
       setFailed(false);
       try {
@@ -118,6 +130,7 @@ export default function AdminAdAnalyticsPage() {
           cache: "no-store",
         });
         const payload = await res.json().catch(() => null);
+        if (mine !== latest.current) return;
         if (!res.ok || !payload?.analytics) {
           // Older numbers may still be on screen, so say why they didn't change.
           toast.error(
@@ -130,10 +143,11 @@ export default function AdminAdAnalyticsPage() {
         }
         setData(payload.analytics as BannerAnalytics);
       } catch {
+        if (mine !== latest.current) return;
         toast.error(tShared("loadFailed"));
         setFailed(true);
       } finally {
-        setLoading(false);
+        if (mine === latest.current) setLoading(false);
       }
     },
     [t, tShared],
@@ -208,8 +222,11 @@ export default function AdminAdAnalyticsPage() {
   }
 
   function period(c: BannerAnalyticsCreative): string {
+    // Campaigns run whole Tbilisi days (C12), as the export prints them.
     const day = (iso: string | null) =>
-      iso ? formatDateShort(iso, locale) : "…";
+      iso
+        ? formatDateShort(parseISODate(tbilisiDateOf(iso)) ?? iso, locale)
+        : "…";
     return c.start_at || c.end_at
       ? `${day(c.start_at)} – ${day(c.end_at)}`
       : "—";

@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState, type MouseEventHandler } from "react"
 import { cn } from "@/lib/utils";
 import { trackContactClick } from "@/lib/contact-tracking";
 import { trackGa } from "@/lib/ga/track";
-import { normalizeE164Phone } from "@/lib/security";
+import { toMobileE164 } from "@/lib/utils/number";
 import { getTurnstileToken } from "@/lib/turnstile-client";
 
 type WhatsAppButtonProps = {
@@ -87,7 +87,7 @@ export function WhatsAppButton({
   );
   const content = <><WhatsAppIcon className={isLabel ? "size-4" : undefined} />{isLabel && <span>{label}</span>}</>;
 
-  const normalizedWhatsapp = normalizeE164Phone(resolvedWhatsapp ?? whatsapp);
+  const normalizedWhatsapp = toMobileE164(resolvedWhatsapp ?? whatsapp);
 
   const revealContact = useCallback(async () => {
     const kind = propertyId ? "property" : serviceId ? "service" : null;
@@ -109,7 +109,7 @@ export function WhatsAppButton({
       });
       if (!response.ok) return;
       const result = (await response.json()) as { whatsapp?: string | null };
-      const resolved = normalizeE164Phone(result.whatsapp);
+      const resolved = toMobileE164(result.whatsapp);
       if (!resolved) {
         // A stale/invalid legacy value must not turn the listing phone into a
         // WhatsApp target. Hide this optional action while Call stays usable.

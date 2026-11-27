@@ -12,7 +12,11 @@ import PhoneInput from "@/components/forms/PhoneInput";
 import TimeRangePicker, {
   isValidTimeRange,
 } from "@/components/shared/TimeRangePicker";
-import { isValidGePhone, toLocalGePhone } from "@/lib/utils/number";
+import {
+  isValidPhone,
+  toLocalGePhone,
+  toStoredPhone,
+} from "@/lib/utils/number";
 import type { Tables } from "@/lib/types/database";
 
 interface CleanerFormModalProps {
@@ -136,7 +140,7 @@ export default function CleanerFormModal({
       setError(t("enterDescription"));
       return;
     }
-    if (phone && !isValidGePhone(phone)) {
+    if (phone && !isValidPhone(phone)) {
       setError(tShared("invalidPhone"));
       return;
     }
@@ -149,7 +153,7 @@ export default function CleanerFormModal({
     setError(null);
     const payload = {
       name: name.trim(),
-      phone: phone ? `+995${phone}` : null,
+      phone: phone ? toStoredPhone(phone) : null,
       price_standard: toNumberOrNull(priceStandard),
       price_general: toNumberOrNull(priceGeneral),
       available,
@@ -259,7 +263,7 @@ export default function CleanerFormModal({
                       value={phone}
                       onChange={setPhone}
                       error={
-                        phone && !isValidGePhone(phone)
+                        phone && !isValidPhone(phone)
                           ? tShared("invalidPhone")
                           : null
                       }

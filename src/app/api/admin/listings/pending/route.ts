@@ -1,5 +1,6 @@
 import { requireAdmin } from "@/lib/auth/require-admin";
 import { createServiceClient } from "@/lib/supabase/admin";
+import { fetchAllRows } from "@/lib/data/fetchAllRows";
 import type { Tables } from "@/lib/types/database";
 
 export const runtime = "nodejs";
@@ -51,34 +52,42 @@ export async function GET() {
 
   const db = createServiceClient();
 
-  const [propertiesRes, servicesRes] = await Promise.all([
-    db
-      .from("properties")
-      .select(
-        "id, title, owner_id, is_for_sale, created_at, profiles:profiles!properties_owner_id_fkey(id, display_name, phone)",
-      )
-      .eq("status", "pending")
-      .order("created_at", { ascending: false }),
-    db
-      .from("services")
-      .select(
-        "id, title, category, owner_id, created_at, profiles:profiles!services_owner_id_fkey(id, display_name, phone)",
-      )
-      .eq("status", "pending")
-      .order("created_at", { ascending: false }),
-  ]);
-
-  if (propertiesRes.error) {
+  // Every pending listing: the page counts its tabs from this list.
+  let propertyRows;
+  let serviceRows;
+  try {
+    [propertyRows, serviceRows] = await Promise.all([
+      fetchAllRows((from, to) =>
+        db
+          .from("properties")
+          .select(
+            "id, title, owner_id, is_for_sale, created_at, profiles:profiles!properties_owner_id_fkey(id, display_name, phone)",
+          )
+          .eq("status", "pending")
+          .order("created_at", { ascending: false })
+          .order("id")
+          .range(from, to),
+      ),
+      fetchAllRows((from, to) =>
+        db
+          .from("services")
+          .select(
+            "id, title, category, owner_id, created_at, profiles:profiles!services_owner_id_fkey(id, display_name, phone)",
+          )
+          .eq("status", "pending")
+          .order("created_at", { ascending: false })
+          .order("id")
+          .range(from, to),
+      ),
+    ]);
+  } catch (err) {
     return Response.json(
-      { error: propertiesRes.error.message },
+      { error: (err as { message?: string }).message ?? "error" },
       { status: 500 },
     );
   }
-  if (servicesRes.error) {
-    return Response.json({ error: servicesRes.error.message }, { status: 500 });
-  }
 
-  const properties: PendingListing[] = (propertiesRes.data ?? []).map((row) => {
+  const properties: PendingListing[] = propertyRows.map((row) => {
     const isSale = Boolean(row.is_for_sale);
     return {
       kind: "property" as const,
@@ -93,7 +102,7 @@ export async function GET() {
     };
   });
 
-  const services: PendingListing[] = (servicesRes.data ?? []).map((row) => {
+  const services: PendingListing[] = serviceRows.map((row) => {
     const { url, bucket } = servicePreviewUrl(row.category, row.id);
     return {
       kind: "service" as const,

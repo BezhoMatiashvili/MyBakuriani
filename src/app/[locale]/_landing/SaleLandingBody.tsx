@@ -1,11 +1,10 @@
 "use client";
 
 import { useCallback, useMemo, useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
 import dynamic from "next/dynamic";
 import { ArrowRight, Flame, Plus } from "lucide-react";
-import { Link } from "@/i18n/navigation";
+import { Link, useRouter } from "@/i18n/navigation";
 
 import { RentBuyToggle } from "@/components/search/RentBuyToggle";
 import {
@@ -81,15 +80,6 @@ function renderZoneIcon(icon: string, zoneSlug: string, isLast: boolean) {
 const ZONE_CARD_ROW_CLASS =
   "scrollbar-hide -mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto overscroll-x-contain scroll-px-4 px-4 sm:mx-0 sm:grid sm:grid-cols-4 sm:gap-4 sm:overflow-visible sm:px-0";
 
-// Deterministic ROI estimate from id so cards stay stable.
-function estimatedRoi(id: string): number {
-  let hash = 0;
-  for (let i = 0; i < id.length; i += 1) {
-    hash = (hash * 31 + id.charCodeAt(i)) >>> 0;
-  }
-  return 9 + (hash % 9); // 9–17%
-}
-
 /** SalePropertyCard props from a public_properties sale row. */
 function toSaleCard(p: LandingSaleProperty) {
   return {
@@ -103,10 +93,8 @@ function toSaleCard(p: LandingSaleProperty) {
     type: p.type,
     area: p.area_sqm ?? null,
     rooms: p.rooms,
-    // estimatedRoi is synthetic (derived from the id), so nulling
-    // roi_percent in the DB does not suppress it — a bare plot has no
-    // rental yield, so skip it here.
-    roi: p.type === "land" ? undefined : estimatedRoi(p.id),
+    // Only a stored ROI, the same number the ROI filter reads.
+    roi: p.roi_percent ? Number(p.roi_percent) : undefined,
     constructionStatus: p.construction_status ?? null,
     constructionProgressPercent: p.construction_progress_percent ?? null,
     discountPercent: p.discount_percent ?? 0,

@@ -45,6 +45,8 @@ interface FilterPanelProps {
   onFilterChange: (filters: Filters) => void;
   filters: Filters;
   variant?: "card" | "sheet";
+  /** Sale listings state no amenities, so the section would empty the list. */
+  hideAmenities?: boolean;
 }
 
 function FilterSection({
@@ -106,6 +108,7 @@ export function FilterPanel({
   onFilterChange,
   filters,
   variant = "card",
+  hideAmenities = false,
 }: FilterPanelProps) {
   const t = useTranslations("FilterPanel");
   const tOpts = useTranslations("ListingOptions");
@@ -270,35 +273,37 @@ export function FilterPanel({
       </FilterSection>
 
       {/* Amenities */}
-      <FilterSection
-        title={t("amenities")}
-        isOpen={!!expanded.amenities}
-        onToggle={() => toggleSection("amenities")}
-      >
-        <div className="flex flex-col gap-4">
-          {FILTER_AMENITY_GROUPS.map((group) => (
-            <div key={group.key} className="flex flex-col gap-3">
-              <p className="text-[12px] font-bold uppercase tracking-wide text-[#94A3B8]">
-                {tOpts(`amenityGroupLabels.${group.key}`)}
-              </p>
-              {group.options.map((opt) => (
-                <label
-                  key={opt.key}
-                  className="flex cursor-pointer items-center gap-2 text-[13px] font-medium text-[#64748B]"
-                >
-                  <input
-                    type="checkbox"
-                    checked={filters.amenities.includes(opt.key)}
-                    onChange={() => toggleArrayItem("amenities", opt.key)}
-                    className="size-5 rounded-[6px] border-[#E2E8F0] accent-brand-accent"
-                  />
-                  {tOpts(`amenities.${opt.key}`)}
-                </label>
-              ))}
-            </div>
-          ))}
-        </div>
-      </FilterSection>
+      {!hideAmenities && (
+        <FilterSection
+          title={t("amenities")}
+          isOpen={!!expanded.amenities}
+          onToggle={() => toggleSection("amenities")}
+        >
+          <div className="flex flex-col gap-4">
+            {FILTER_AMENITY_GROUPS.map((group) => (
+              <div key={group.key} className="flex flex-col gap-3">
+                <p className="text-[12px] font-bold uppercase tracking-wide text-[#94A3B8]">
+                  {tOpts(`amenityGroupLabels.${group.key}`)}
+                </p>
+                {group.options.map((opt) => (
+                  <label
+                    key={opt.key}
+                    className="flex cursor-pointer items-center gap-2 text-[13px] font-medium text-[#64748B]"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={filters.amenities.includes(opt.key)}
+                      onChange={() => toggleArrayItem("amenities", opt.key)}
+                      className="size-5 rounded-[6px] border-[#E2E8F0] accent-brand-accent"
+                    />
+                    {tOpts(`amenities.${opt.key}`)}
+                  </label>
+                ))}
+              </div>
+            ))}
+          </div>
+        </FilterSection>
+      )}
     </div>
   );
 }

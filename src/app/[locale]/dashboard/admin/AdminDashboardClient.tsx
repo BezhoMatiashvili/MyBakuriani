@@ -4,18 +4,17 @@ import type { ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { Link } from "@/i18n/navigation";
 import { AlertTriangle } from "lucide-react";
-import type { AdminStatsData } from "@/lib/admin/getAdminStats";
 
 export default function AdminDashboardClient({
-  initialStats,
+  pendingOver24,
   children,
 }: {
-  initialStats: AdminStatsData | null;
+  /** Null when the backlog could not be counted. */
+  pendingOver24: number | null;
   /** The analytics dashboard (C49). */
   children: ReactNode;
 }) {
   const t = useTranslations("AdminDashboard");
-  const pendingOver24 = Number(initialStats?.pending_over_24h ?? 0);
 
   return (
     <div className="mx-auto w-full max-w-[1280px] space-y-7 pb-10">
@@ -28,7 +27,14 @@ export default function AdminDashboardClient({
         </p>
       </div>
 
-      {pendingOver24 > 0 && (
+      {/* A failed count must not look like "nothing waiting". */}
+      {pendingOver24 === null && (
+        <p className="rounded-[18px] border border-[#FECACA] bg-[#FEF2F2] px-6 py-4 text-sm font-semibold text-[#991B1B]">
+          {t("alertLoadFailed")}
+        </p>
+      )}
+
+      {pendingOver24 !== null && pendingOver24 > 0 && (
         <div className="flex flex-col gap-4 rounded-[18px] bg-[#EF2D2D] px-6 py-4 text-white shadow-[0px_8px_20px_rgba(239,45,45,0.25)] sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center gap-3 text-lg font-semibold leading-none">
             <span className="flex h-8 w-8 items-center justify-center rounded-full bg-white/15">

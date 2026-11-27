@@ -19,9 +19,14 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ClientGiftModal } from "@/components/admin/ClientGiftModal";
+import { ErrorState } from "@/components/admin/finance/ui";
+import { useDayFormat } from "@/components/admin/statuses/shared";
+import { smsCreditDelta } from "@/components/balance/TransactionList";
+import { parseISODate } from "@/components/shared/DateField";
 import StatusBadge from "@/components/shared/StatusBadge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatDate, formatPhone, formatPrice } from "@/lib/utils/format";
+import { formatMoney } from "@/lib/finance/money";
 import type { Tables, Enums } from "@/lib/types/database";
 
 const roleLabels: Record<Enums<"user_role">, string> = {
@@ -54,6 +59,9 @@ const manualBookingStatusLabels: Record<string, string> = {
 export default function ClientDetailPage() {
   const t = useTranslations("AdminClientDetail");
   const tClients = useTranslations("AdminClients");
+  const tShared = useTranslations("AdminShared");
+  // Instants print as Tbilisi days; booking dates are already calendar days.
+  const day = useDayFormat();
   const params = useParams();
   const router = useRouter();
   const userId = params.id as string;
@@ -61,10 +69,17 @@ export default function ClientDetailPage() {
   const [loading, setLoading] = useState(true);
   const [profile, setProfile] = useState<Tables<"profiles"> | null>(null);
   const [properties, setProperties] = useState<Tables<"properties">[]>([]);
+  const [services, setServices] = useState<Tables<"services">[]>([]);
   const [bookings, setBookings] = useState<Tables<"manual_bookings">[]>([]);
   const [transactions, setTransactions] = useState<Tables<"transactions">[]>(
     [],
   );
+  // All of the client's transactions; the list holds the newest 200.
+  const [txTotal, setTxTotal] = useState<number | null>(null);
+  // A failed read is an error, never "not found" or "no transactions".
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [txFailed, setTxFailed] = useState(false);
+  const [reload, setReload] = useState(0);
   const [adminNote, setAdminNote] = useState("");
   const [roleSubmitting, setRoleSubmitting] = useState(false);
   const [verifiedSubmitting, setVerifiedSubmitting] = useState(false);
@@ -76,6 +91,9 @@ export default function ClientDetailPage() {
   useEffect(() => {
     let cancelled = false;
     async function load() {
+      setLoading(true);
+      setLoadFailed(false);
+      setTxFailed(false);
       try {
         const [detailRes, txRes] = await Promise.all([
           fetch(`/api/admin/clients/${userId}`, { cache: "no-store" }),
@@ -88,19 +106,27 @@ export default function ClientDetailPage() {
           ? ((await detailRes.json()) as {
               profile?: Tables<"profiles">;
               properties?: Tables<"properties">[];
+              services?: Tables<"services">[];
               bookings?: Tables<"manual_bookings">[];
             })
           : null;
         const txPayload = txRes.ok
           ? ((await txRes.json()) as {
               transactions?: Tables<"transactions">[];
+              total?: number | null;
             })
           : null;
         if (cancelled) return;
+        if (!detail && detailRes.status !== 404) setLoadFailed(true);
         setProfile(detail?.profile ?? null);
         setProperties(detail?.properties ?? []);
+        setServices(detail?.services ?? []);
         setBookings(detail?.bookings ?? []);
         setTransactions(txPayload?.transactions ?? []);
+        setTxTotal(txPayload?.total ?? null);
+        setTxFailed(!txPayload?.transactions);
+      } catch {
+        if (!cancelled) setLoadFailed(true);
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -109,7 +135,7 @@ export default function ClientDetailPage() {
     return () => {
       cancelled = true;
     };
-  }, [userId]);
+  }, [userId, reload]);
 
   // A ₾ bonus adds a transaction row; reload the tab's list after one.
   const refreshTransactions = async () => {
@@ -119,8 +145,12 @@ export default function ClientDetailPage() {
     if (!res.ok) return;
     const payload = (await res.json().catch(() => null)) as {
       transactions?: Tables<"transactions">[];
+      total?: number | null;
     } | null;
-    setTransactions(payload?.transactions ?? []);
+    if (!payload?.transactions) return;
+    setTransactions(payload.transactions);
+    setTxTotal(payload.total ?? null);
+    setTxFailed(false);
   };
 
   const handleRoleChange = async (newRole: Enums<"user_role">) => {
@@ -185,6 +215,17 @@ export default function ClientDetailPage() {
         <Skeleton className="h-8 w-48" />
         <Skeleton className="h-40 w-full rounded-lg" />
         <Skeleton className="h-60 w-full rounded-lg" />
+      </div>
+    );
+  }
+
+  if (loadFailed) {
+    return (
+      <div className="p-6">
+        <ErrorState
+          message={tShared("loadFailed")}
+          onRetry={() => setReload((n) => n + 1)}
+        />
       </div>
     );
   }
@@ -304,19 +345,19 @@ export default function ClientDetailPage() {
           <div>
             <p className="text-xs text-[#94A3B8]">{t("registered")}</p>
             <p className="text-sm font-medium text-[#1E293B]">
-              {formatDate(profile.created_at)}
+              {day(profile.created_at)}
             </p>
           </div>
           <div>
             <p className="text-xs text-[#94A3B8]">{t("listings")}</p>
             <p className="text-sm font-medium text-[#1E293B]">
-              {properties.length}
+              {properties.length + services.length}
             </p>
           </div>
           <div>
             <p className="text-xs text-[#94A3B8]">{t("bookings")}</p>
             <p className="text-sm font-medium text-[#1E293B]">
-              {bookings.length}
+              {bookings.filter((b) => b.status !== "cancelled").length}
             </p>
           </div>
         </div>
@@ -369,32 +410,48 @@ export default function ClientDetailPage() {
       >
         {activeTab === "properties" && (
           <div className="space-y-2">
-            {properties.length === 0 ? (
+            {properties.length + services.length === 0 ? (
               <p className="py-8 text-center text-sm text-[#94A3B8]">
                 {t("noProperties")}
               </p>
             ) : (
-              properties.map((p) => (
+              [
+                ...properties.map((p) => ({
+                  id: p.id,
+                  title: p.title,
+                  status: p.status,
+                  detail: `${p.type} • ${p.location} • ${
+                    p.price_per_night
+                      ? `${formatPrice(p.price_per_night)} / ღამე`
+                      : "—"
+                  }`,
+                })),
+                ...services.map((s) => ({
+                  id: s.id,
+                  title: s.title,
+                  status: s.status,
+                  detail: `${s.category} • ${s.location ?? "—"} • ${
+                    s.price ? formatPrice(s.price) : "—"
+                  }`,
+                })),
+              ].map((listing) => (
                 <div
-                  key={p.id}
+                  key={listing.id}
                   className="flex items-center justify-between rounded-lg bg-brand-surface px-4 py-3 shadow-[0px_1px_3px_rgba(0,0,0,0.05)]"
                 >
                   <div>
-                    <p className="font-medium text-[#1E293B]">{p.title}</p>
-                    <p className="text-xs text-[#94A3B8]">
-                      {p.type} • {p.location} •{" "}
-                      {p.price_per_night
-                        ? `${formatPrice(p.price_per_night)} / ღამე`
-                        : "—"}
+                    <p className="font-medium text-[#1E293B]">
+                      {listing.title}
                     </p>
+                    <p className="text-xs text-[#94A3B8]">{listing.detail}</p>
                   </div>
                   <StatusBadge
                     status={
-                      p.status === "active"
-                        ? "active"
-                        : p.status === "blocked"
-                          ? "blocked"
-                          : "pending"
+                      listing.status === "active" ||
+                      listing.status === "blocked" ||
+                      listing.status === "draft"
+                        ? listing.status
+                        : "pending"
                     }
                   />
                 </div>
@@ -417,10 +474,11 @@ export default function ClientDetailPage() {
                 >
                   <div>
                     <p className="text-sm font-medium text-[#1E293B]">
-                      {formatDate(b.check_in)} — {formatDate(b.check_out)}
+                      {formatDate(parseISODate(b.check_in))} —{" "}
+                      {formatDate(parseISODate(b.check_out))}
                     </p>
                     <p className="text-xs text-[#94A3B8]">
-                      {formatPrice(b.amount ?? 0)} •{" "}
+                      {formatMoney(b.amount)} •{" "}
                       {manualBookingStatusLabels[b.status] ?? b.status}
                     </p>
                   </div>
@@ -441,32 +499,53 @@ export default function ClientDetailPage() {
 
         {activeTab === "transactions" && (
           <div className="space-y-2">
-            {transactions.length === 0 ? (
+            {!txFailed &&
+            txTotal !== null &&
+            txTotal > transactions.length ? (
+              <p className="text-xs text-[#94A3B8]">
+                {tShared("showingOf", {
+                  shown: transactions.length,
+                  total: txTotal,
+                })}
+              </p>
+            ) : null}
+            {txFailed ? (
+              <ErrorState
+                message={tShared("loadFailed")}
+                onRetry={() => setReload((n) => n + 1)}
+              />
+            ) : transactions.length === 0 ? (
               <p className="py-8 text-center text-sm text-[#94A3B8]">
                 {t("noTransactions")}
               </p>
             ) : (
-              transactions.map((tx) => (
-                <div
-                  key={tx.id}
-                  className="flex items-center justify-between rounded-lg bg-brand-surface px-4 py-3 shadow-[0px_1px_3px_rgba(0,0,0,0.05)]"
-                >
-                  <div>
-                    <p className="text-sm font-medium text-[#1E293B]">
-                      {tx.type} — {tx.description ?? "—"}
-                    </p>
-                    <p className="text-xs text-[#94A3B8]">
-                      {formatDate(tx.created_at)}
+              transactions.map((tx) => {
+                // `sms_send` rows move one SMS credit, not money (C18).
+                const credit = smsCreditDelta(tx);
+                const incoming = credit === null ? tx.amount >= 0 : credit > 0;
+                return (
+                  <div
+                    key={tx.id}
+                    className="flex items-center justify-between rounded-lg bg-brand-surface px-4 py-3 shadow-[0px_1px_3px_rgba(0,0,0,0.05)]"
+                  >
+                    <div>
+                      <p className="text-sm font-medium text-[#1E293B]">
+                        {tx.type} — {tx.description ?? "—"}
+                      </p>
+                      <p className="text-xs text-[#94A3B8]">
+                        {day(tx.created_at)}
+                      </p>
+                    </div>
+                    <p
+                      className={`text-sm font-semibold ${incoming ? "text-green-600" : "text-red-600"}`}
+                    >
+                      {credit === null
+                        ? `${tx.amount >= 0 ? "+" : ""}${formatMoney(tx.amount)}`
+                        : `${credit > 0 ? "+" : "-"}1 SMS`}
                     </p>
                   </div>
-                  <p
-                    className={`text-sm font-semibold ${tx.amount >= 0 ? "text-green-600" : "text-red-600"}`}
-                  >
-                    {tx.amount >= 0 ? "+" : ""}
-                    {formatPrice(tx.amount)}
-                  </p>
-                </div>
-              ))
+                );
+              })
             )}
           </div>
         )}

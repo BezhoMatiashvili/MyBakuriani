@@ -308,6 +308,8 @@ if (posture) {
   // form fails with 42501), anon writes nothing, and only the service role writes bookings.
   const noWrites = { insert: false, update: false, delete: false, truncate: false, insert_columns: [], update_columns: [] };
   const ownerWrites = (insert_columns, update_columns) => ({ ...noWrites, delete: true, insert_columns, update_columns });
+  // Listings take no client DELETE (*_listing_delete.sql, C64): delete_listing() only.
+  const listingWrites = (insert_columns, update_columns) => ({ ...ownerWrites(insert_columns, update_columns), delete: false });
   const EXPECTED_CLIENT_WRITES = {
     profiles: {
       anon: noWrites,
@@ -315,7 +317,7 @@ if (posture) {
     },
     properties: {
       anon: noWrites,
-      authenticated: ownerWrites(
+      authenticated: listingWrites(
         [
           "amenities", "area_sqm", "bathrooms", "cadastral_code", "cadastral_code_public", "capacity",
           "completion_year", "construction_progress_percent", "construction_stages", "construction_status",
@@ -330,7 +332,7 @@ if (posture) {
     },
     services: {
       anon: noWrites,
-      authenticated: ownerWrites(
+      authenticated: listingWrites(
         [
           "accommodation", "activity_category", "activity_type", "age_min", "avg_check", "category", "coords",
           "cuisine_type", "description", "driver_name", "duration", "employment_type", "equipment",

@@ -23,9 +23,11 @@ import { useActiveZones } from "@/lib/zones/client";
 import { createClient, createUploadClient } from "@/lib/supabase/client";
 import { formatSupabaseError } from "@/lib/utils/formatSupabaseError";
 import {
-  isValidGeContactPhone,
+  isValidContactPhone,
   isValidGePhone,
+  isValidPhone,
   sanitizeGePhone,
+  toStoredPhone,
 } from "@/lib/utils/number";
 import { cn } from "@/lib/utils";
 import {
@@ -229,12 +231,13 @@ function CreateServicePageInner() {
     ? loadedCategory === "cleaning"
     : sphere === "cleaning";
   // A cleaner's number is the call-out SMS fallback (C18), so it stays a
-  // mobile; any other service may give a landline (C56).
+  // Georgian mobile; any other service may give a landline or a foreign number
+  // (C56).
   const phoneValid = isCleaningListing
     ? isValidGePhone(phone)
-    : isValidGeContactPhone(phone);
+    : isValidContactPhone(phone);
   const invalidPhoneKey = isCleaningListing
-    ? "invalidPhone"
+    ? "invalidGePhone"
     : "invalidContactPhone";
   const requiredFilled = [
     name.trim().length > 0,
@@ -363,8 +366,8 @@ function CreateServicePageInner() {
         languages: languages.length > 0 ? languages : null,
         experience_required: experienceYears ? `${experienceYears} წელი` : null,
         photos: profilePhoto ? [profilePhoto] : [],
-        phone: phone ? `+995${phone}` : null,
-        whatsapp: whatsapp ? `+995${whatsapp}` : null,
+        phone: phone ? toStoredPhone(phone) : null,
+        whatsapp: whatsapp ? toStoredPhone(whatsapp) : null,
       };
 
       if (editId) {
@@ -683,6 +686,7 @@ function CreateServicePageInner() {
                   value={phone}
                   onChange={setPhone}
                   allowLandline={!isCleaningListing}
+                  georgianOnly={isCleaningListing}
                   error={
                     phone && !phoneValid
                       ? tShared(invalidPhoneKey)
@@ -697,7 +701,7 @@ function CreateServicePageInner() {
                   value={whatsapp}
                   onChange={setWhatsapp}
                   error={
-                    whatsapp && !isValidGePhone(whatsapp)
+                    whatsapp && !isValidPhone(whatsapp)
                       ? tShared("invalidPhone")
                       : null
                   }

@@ -203,7 +203,8 @@ export function changePercent(
   ) {
     return null;
   }
-  return round1(((current - previous) / previous) * 100);
+  // By magnitude, so a rise from a negative figure reads as a rise.
+  return round1(((current - previous) / Math.abs(previous)) * 100);
 }
 
 /** CTR = clicks ÷ impressions in percent (C46/C47); null before any. */

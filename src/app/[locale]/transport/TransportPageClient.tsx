@@ -8,6 +8,7 @@ import ScrollReveal from "@/components/shared/ScrollReveal";
 import BannerSlot from "@/components/banners/BannerSlot";
 import { interleaveSponsored } from "@/lib/ad-rotation";
 import { ResponsiveFilterSheet } from "@/components/shared/ResponsiveFilterSheet";
+import { keywordFilter } from "@/lib/search/keyword";
 
 const VEHICLE_TYPES = ["all", "minivan", "taxi", "microbus", "other"] as const;
 
@@ -59,6 +60,7 @@ type TransportService = Pick<
   | "routes"
   | "created_at"
   | "ownership_verified"
+  | "description"
 >;
 
 interface Props {
@@ -74,6 +76,7 @@ export default function TransportPageClient({ services }: Props) {
   const [currentPage, setCurrentPage] = useState(1);
 
   const filtered = useMemo(() => {
+    const matches = keywordFilter(searchQuery);
     return services.filter((s) => {
       if (activeVehicle !== "all") {
         if ((s.transport_type ?? "") !== activeVehicle) return false;
@@ -87,12 +90,19 @@ export default function TransportPageClient({ services }: Props) {
           return false;
         }
       }
-      if (
-        searchQuery &&
-        !s.title.toLowerCase().includes(searchQuery.toLowerCase())
-      )
-        return false;
-      return true;
+      // The title is the driver's name: the car and routes are in the rest.
+      return matches({
+        kind: "service",
+        type: s.category,
+        title: s.title,
+        location: s.location,
+        body: [
+          s.description,
+          s.vehicle_make,
+          s.route,
+          JSON.stringify(s.routes ?? ""),
+        ].join(" "),
+      });
     });
   }, [services, activeVehicle, activeRoute, searchQuery]);
 

@@ -8,6 +8,7 @@ import ScrollReveal from "@/components/shared/ScrollReveal";
 import BannerSlot from "@/components/banners/BannerSlot";
 import { interleaveSponsored } from "@/lib/ad-rotation";
 import { ResponsiveFilterSheet } from "@/components/shared/ResponsiveFilterSheet";
+import { keywordFilter } from "@/lib/search/keyword";
 
 // The subset of public_services columns this page actually renders (cards +
 // filters). The server query selects exactly these; widening usage here will
@@ -31,6 +32,8 @@ type PublicService = Pick<
   | "has_whatsapp"
   | "created_at"
   | "ownership_verified"
+  | "description"
+  | "service_field"
 >;
 
 const CATEGORIES = [
@@ -43,13 +46,16 @@ const CATEGORIES = [
   "other",
 ] as const;
 
-const KNOWN_POSITIONS = new Set([
-  "დამლაგებელი",
-  "სანტექნიკი",
-  "ელექტრიკოსი",
-  "საკეტების სპეციალისტი",
-  "ტექნიკის შემკეთებელი",
-]);
+// The words that put a listing under a chip. The form saves no position, so the
+// title is read; the description only when the title names no trade (a
+// locksmith's "repair" must not file it under appliance repair).
+const TRADE_WORDS: Record<string, string[]> = {
+  cleaning: ["დამლაგებ", "დასუფთავ", "დალაგებ"],
+  plumbing: ["სანტექნიკ", "ქვაბ"],
+  electric: ["ელექტრიკ", "ელექტროობ"],
+  locks: ["საკეტ", "ჩაკეტილ", "გასაღებ"],
+  repair: ["შეკეთებ", "შემკეთებ", "რემონტ"],
+};
 
 const ITEMS_PER_PAGE = 9;
 
@@ -57,25 +63,21 @@ interface Props {
   services: PublicService[];
 }
 
+function tradesOf(s: PublicService): string[] {
+  const named = (text: string) => {
+    const lower = text.toLowerCase();
+    return Object.keys(TRADE_WORDS).filter((trade) =>
+      TRADE_WORDS[trade].some((word) => lower.includes(word)),
+    );
+  };
+  const inTitle = named(`${s.title} ${s.position ?? ""}`);
+  const trades = inTitle.length ? inTitle : named(s.description ?? "");
+  return s.category === "cleaning" ? [...trades, "cleaning"] : trades;
+}
+
 function matchesCategory(s: PublicService, value: string): boolean {
-  const pos = (s.position ?? "").toLowerCase();
-  const cat = (s.category ?? "").toLowerCase();
-  switch (value) {
-    case "cleaning":
-      return cat === "cleaning" || pos.includes("დამლაგებელ");
-    case "plumbing":
-      return pos.includes("სანტექნიკ") || pos.includes("ქვაბ");
-    case "electric":
-      return pos.includes("ელექტრიკოს");
-    case "locks":
-      return pos.includes("საკეტებ");
-    case "repair":
-      return pos.includes("შემკეთებელ") || pos.includes("რემონტ");
-    case "other":
-      return !KNOWN_POSITIONS.has(s.position ?? "") && cat !== "cleaning";
-    default:
-      return true;
-  }
+  const trades = tradesOf(s);
+  return value === "other" ? trades.length === 0 : trades.includes(value);
 }
 
 export default function ServicesPageClient({ services }: Props) {
@@ -86,15 +88,17 @@ export default function ServicesPageClient({ services }: Props) {
   const [currentPage, setCurrentPage] = useState(1);
 
   const filtered = useMemo(() => {
+    const matches = keywordFilter(searchQuery);
     return services.filter((s) => {
       if (activeCategory !== "all" && !matchesCategory(s, activeCategory))
         return false;
-      if (
-        searchQuery &&
-        !s.title.toLowerCase().includes(searchQuery.toLowerCase())
-      )
-        return false;
-      return true;
+      return matches({
+        kind: "service",
+        type: s.category,
+        title: [s.title, s.position].join(" "),
+        location: s.location,
+        body: [s.description, s.service_field].join(" "),
+      });
     });
   }, [services, activeCategory, searchQuery]);
 

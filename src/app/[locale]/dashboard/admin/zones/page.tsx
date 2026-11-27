@@ -19,6 +19,7 @@ import {
 import { toast } from "sonner";
 import { Skeleton } from "@/components/ui/skeleton";
 import { AdminSearchInput } from "@/components/admin/AdminSearchInput";
+import { ErrorState } from "@/components/admin/finance/ui";
 import { sanitizeNumericString, clampNumericString } from "@/lib/utils/number";
 
 type ZoneIconValue = "mountain" | "tree" | "pin";
@@ -109,6 +110,7 @@ function parseOverride(raw: string): number | null | typeof INVALID_OVERRIDE {
 
 export default function AdminZonesPage() {
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [zones, setZones] = useState<Zone[]>([]);
   const [savingId, setSavingId] = useState<string | null>(null);
   const [editing, setEditing] = useState<Record<string, ZoneDraft>>({});
@@ -119,23 +121,27 @@ export default function AdminZonesPage() {
 
   const load = useCallback(async () => {
     setLoading(true);
+    setLoadFailed(false);
     try {
       const res = await fetch("/api/admin/zones", { cache: "no-store" });
       const payload = await readJsonSafely(res);
       if (!res.ok) {
         toast.error(getPayloadError(payload, "ჩატვირთვა ვერ მოხერხდა"));
         setZones([]);
+        setLoadFailed(true);
         return;
       }
       if (!Array.isArray(payload?.zones)) {
         toast.error("სერვერის პასუხი არასწორია");
         setZones([]);
+        setLoadFailed(true);
         return;
       }
       setZones(payload.zones as Zone[]);
     } catch {
       toast.error("ჩატვირთვა ვერ მოხერხდა");
       setZones([]);
+      setLoadFailed(true);
     } finally {
       setLoading(false);
     }
@@ -149,6 +155,7 @@ export default function AdminZonesPage() {
     () => zones.filter((z) => z.is_active).length,
     [zones],
   );
+  const known = !loading && !loadFailed;
 
   async function patchZone(id: string, patch: Partial<Zone>) {
     setSavingId(id);
@@ -395,10 +402,21 @@ export default function AdminZonesPage() {
         </p>
       </div>
 
+      {loadFailed ? (
+        <ErrorState message="ჩატვირთვა ვერ მოხერხდა" onRetry={load} />
+      ) : null}
+
       <div className="grid grid-cols-2 gap-4 md:grid-cols-3">
-        <StatCard label="აქტიური ზონები" value={activeCount} highlight />
-        <StatCard label="სულ ზონები" value={zones.length} />
-        <StatCard label="გათიშული" value={zones.length - activeCount} />
+        <StatCard
+          label="აქტიური ზონები"
+          value={known ? activeCount : "—"}
+          highlight
+        />
+        <StatCard label="სულ ზონები" value={known ? zones.length : "—"} />
+        <StatCard
+          label="გათიშული"
+          value={known ? zones.length - activeCount : "—"}
+        />
       </div>
 
       {showCreate ? (
@@ -463,7 +481,7 @@ export default function AdminZonesPage() {
             Array.from({ length: 4 }).map((_, idx) => (
               <Skeleton key={idx} className="h-[88px] w-full rounded-2xl" />
             ))
-          ) : filteredOrdered.length === 0 ? (
+          ) : loadFailed ? null : filteredOrdered.length === 0 ? (
             <p className="py-8 text-center text-sm text-[#94A3B8]">
               {zones.length === 0 ? "ჯერ ზონები არ არის" : "ვერაფერი მოიძებნა"}
             </p>
@@ -535,7 +553,7 @@ export default function AdminZonesPage() {
                             {zone.sort_order} · ფასი:{" "}
                             {zone.price_per_sqm_override == null
                               ? "ავტომატური"
-                              : `${zone.price_per_sqm_override} ₾/მ²`}
+                              : `$${zone.price_per_sqm_override}/მ²`}
                           </p>
                         </div>
                       </div>
@@ -611,7 +629,7 @@ function StatCard({
   highlight,
 }: {
   label: string;
-  value: number;
+  value: number | string;
   highlight?: boolean;
 }) {
   return (
@@ -751,7 +769,8 @@ function ZoneFormFields({
           className="zone-input"
         />
       </Field>
-      <Field label="ფასი ₾/მ² (არჩევითი)">
+      {/* Dollars: it replaces the average of sale prices on the home page. */}
+      <Field label="ფასი $/მ² (არჩევითი)">
         <input
           value={draft.price_per_sqm_override}
           onChange={(e) =>

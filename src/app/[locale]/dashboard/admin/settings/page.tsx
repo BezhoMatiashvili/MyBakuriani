@@ -17,6 +17,8 @@ import { toast } from "sonner";
 import { Skeleton } from "@/components/ui/skeleton";
 import Modal from "@/components/shared/Modal";
 import NumberField from "@/components/shared/NumberField";
+import { ErrorState } from "@/components/admin/finance/ui";
+import { parseMoney } from "@/lib/finance/money";
 import CreatePackageModal, {
   type EditPackage,
   type PackageCategory,
@@ -103,9 +105,13 @@ function getPayloadError(
 
 export default function SettingsPage() {
   const [loading, setLoading] = useState(true);
+  // A failed load shows an error, never an empty catalogue with zero counts.
+  const [loadFailed, setLoadFailed] = useState(false);
   const [saving, setSaving] = useState<string | null>(null);
   const [packages, setPackages] = useState<PricingPackage[]>([]);
-  const [drafts, setDrafts] = useState<Record<string, number>>({});
+  // What is being typed in a price field, kept as text: a number would drop
+  // the "." of "1.5" on the keystroke that types it and store 15.
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [createModal, setCreateModal] = useState<{
     open: boolean;
     category: PackageCategory;
@@ -120,6 +126,9 @@ export default function SettingsPage() {
 
   const load = useCallback(async () => {
     setLoading(true);
+    setLoadFailed(false);
+    // A draft typed against the old list must not overwrite the new prices.
+    setDrafts({});
     try {
       const res = await fetch("/api/admin/pricing-packages", {
         cache: "no-store",
@@ -128,17 +137,20 @@ export default function SettingsPage() {
       if (!res.ok) {
         toast.error(getPayloadError(payload, "ჩატვირთვა ვერ მოხერხდა"));
         setPackages([]);
+        setLoadFailed(true);
         return;
       }
       if (!Array.isArray(payload?.packages)) {
         toast.error("სერვერის პასუხი არასწორია");
         setPackages([]);
+        setLoadFailed(true);
         return;
       }
       setPackages(payload.packages as PricingPackage[]);
     } catch {
       toast.error("ჩატვირთვა ვერ მოხერხდა");
       setPackages([]);
+      setLoadFailed(true);
     } finally {
       setLoading(false);
     }
@@ -176,11 +188,14 @@ export default function SettingsPage() {
     [packages],
   );
 
+  // The tiles count what is on sale: archived packages are listed apart.
   const countByCategory = useMemo(() => {
     const m: Record<string, number> = {};
-    for (const p of packages) m[p.category] = (m[p.category] ?? 0) + 1;
+    for (const list of grouped.values()) {
+      for (const p of list) m[p.category] = (m[p.category] ?? 0) + 1;
+    }
     return m;
-  }, [packages]);
+  }, [grouped]);
 
   async function updatePackage(
     id: string,
@@ -210,31 +225,68 @@ export default function SettingsPage() {
     setEditModal({ open: true, pkg });
   }
 
+  // Leaving a price field saves it. Empty or unreadable text, or the stored
+  // price typed again, saves nothing; either way (and after a failed save) the
+  // field goes back to the stored price.
+  function commitPrice(pkg: PricingPackage, text: string) {
+    const dropDraft = () =>
+      setDrafts((prev) => {
+        if (prev[pkg.id] !== text) return prev;
+        const next = { ...prev };
+        delete next[pkg.id];
+        return next;
+      });
+    const price = parseMoney(text);
+    if (price === null || price === Number(pkg.amount_gel)) {
+      dropDraft();
+      return;
+    }
+    void updatePackage(pkg.id, { amount_gel: price }).finally(dropDraft);
+  }
+
+  const total = [...grouped.values()].reduce((n, list) => n + list.length, 0);
   const stats = [
     { label: "SMS პაკეტები", value: countByCategory.sms ?? 0 },
     { label: "VIP ტარიფები", value: countByCategory.vip ?? 0 },
     { label: "რეკლამის სლოტები", value: countByCategory.ad ?? 0 },
+    {
+      label: "ვერიფიკაციის პაკეტები",
+      value: countByCategory.verification ?? 0,
+    },
     {
       label: "SUBSCRIPTION",
       value: countByCategory.subscription ?? 0,
     },
     {
       label: "სულ პროდუქტები",
-      value: packages.length,
+      value: total,
       highlighted: true,
     },
   ];
 
+  const header = (
+    <div className="space-y-2">
+      <h1 className="text-[32px] font-black leading-8 tracking-[-0.8px] text-[#0F172A]">
+        ტარიფები და პაკეტები
+      </h1>
+      <p className="text-[14px] font-medium leading-[21px] text-[#64748B]">
+        მართეთ პლატფორმის მონეტიზაციის წესები და ფასიანი პროდუქტები.
+      </p>
+    </div>
+  );
+
+  if (loadFailed) {
+    return (
+      <div className="w-full space-y-6 pb-10">
+        {header}
+        <ErrorState message="ჩატვირთვა ვერ მოხერხდა" onRetry={load} />
+      </div>
+    );
+  }
+
   return (
     <div className="w-full space-y-6 pb-10">
-      <div className="space-y-2">
-        <h1 className="text-[32px] font-black leading-8 tracking-[-0.8px] text-[#0F172A]">
-          ტარიფები და პაკეტები
-        </h1>
-        <p className="text-[14px] font-medium leading-[21px] text-[#64748B]">
-          მართეთ პლატფორმის მონეტიზაციის წესები და ფასიანი პროდუქტები.
-        </p>
-      </div>
+      {header}
 
       <div className="rounded-xl border border-[#FEF08A] bg-[#ECFDF5] px-4 py-4 text-[#B45309] shadow-[0px_1px_2px_rgba(0,0,0,0.05)]">
         <p className="flex items-center gap-3 text-[13px] font-bold leading-5">
@@ -244,7 +296,7 @@ export default function SettingsPage() {
         </p>
       </div>
 
-      <div className="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-5">
+      <div className="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-6">
         {stats.map((stat) => (
           <div
             key={stat.label}
@@ -261,7 +313,9 @@ export default function SettingsPage() {
             >
               {stat.label}
             </p>
-            <p className="mt-1 text-2xl font-black leading-8">{stat.value}</p>
+            <p className="mt-1 text-2xl font-black leading-8">
+              {loading ? "—" : stat.value}
+            </p>
           </div>
         ))}
       </div>
@@ -306,7 +360,7 @@ export default function SettingsPage() {
                   </p>
                 ) : (
                   items.map((pkg) => {
-                    const draft = drafts[pkg.id] ?? pkg.amount_gel;
+                    const draft = drafts[pkg.id] ?? String(pkg.amount_gel);
                     const isSaving = saving === pkg.id;
                     return (
                       <div
@@ -324,25 +378,17 @@ export default function SettingsPage() {
                           ) : null}
                         </div>
                         <div className="flex items-center gap-2">
-                          <div
-                            className="w-32"
-                            onBlur={() => {
-                              if (draft !== pkg.amount_gel) {
-                                updatePackage(pkg.id, { amount_gel: draft });
-                              }
-                            }}
-                          >
+                          <div className="w-32">
                             <NumberField
-                              value={String(draft)}
+                              value={draft}
                               onChange={(v) =>
-                                setDrafts((prev) => ({
-                                  ...prev,
-                                  [pkg.id]: Number(v),
-                                }))
+                                setDrafts((prev) => ({ ...prev, [pkg.id]: v }))
                               }
+                              onBlur={(v) => commitPrice(pkg, v)}
                               min={0}
                               max={100000}
                               decimals={2}
+                              commaDecimal
                               suffix="₾"
                             />
                           </div>

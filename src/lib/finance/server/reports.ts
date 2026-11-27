@@ -47,6 +47,7 @@ import {
   exportPayments,
   exportRefunds,
   expenseTotals,
+  loadOwnerPayables,
   invoiceLinks,
   invoiceTotals,
   listEntries,
@@ -388,16 +389,15 @@ export async function buildReport(
   }
 
   if (key === "owners") {
-    const { data, error } = await db.rpc("finance_owner_payables");
-    if (error) throw error;
-    const rows = [...(data ?? [])].sort(
+    const rows = (await loadOwnerPayables(db)).sort(
       (a, b) => b.outstanding - a.outstanding,
     );
     const total = (pick: (r: (typeof rows)[number]) => number) =>
       roundMoney(rows.reduce((s, r) => s + pick(r), 0));
     return {
       title,
-      meta: [generatedLine(t)],
+      // The page's total of what is owed: a negative row owes nothing.
+      meta: [generatedLine(t), t("export.positiveOnly")],
       columns: [
         { header: t("columns.owner"), kind: "text", weight: 2.2 },
         { header: t("columns.collected"), kind: "money" },
@@ -419,7 +419,7 @@ export async function buildReport(
         total((r) => r.collected),
         total((r) => r.refunded),
         total((r) => r.paid_out),
-        total((r) => r.outstanding),
+        total((r) => Math.max(r.outstanding, 0)),
         "",
       ],
       footnote: t("disclaimers.owners"),
@@ -497,8 +497,8 @@ export async function buildReport(
 
   if (key === "expenses") {
     const f = parseFinanceFilters(params, FILTER_LISTS.expenses);
-    const { rows, truncated } = await exportExpenses(db, f);
-    const totals = expenseTotals(rows);
+    const { rows, truncated, reversed } = await exportExpenses(db, f);
+    const totals = expenseTotals(rows, reversed);
     return {
       title,
       meta: [
@@ -772,6 +772,7 @@ export async function buildReport(
         { header: t("columns.month"), kind: "text", weight: 1 },
         { header: t("columns.received"), kind: "money" },
         { header: t("columns.refunds"), kind: "money" },
+        { header: t("columns.adjustments"), kind: "money" },
         { header: t("columns.thirdParty"), kind: "money" },
         { header: t("columns.turnover"), kind: "money" },
       ],
@@ -779,6 +780,7 @@ export async function buildReport(
         m.month.slice(0, 7),
         money(m.received),
         money(m.refunds),
+        money(m.adjustments),
         money(m.owner_share),
         money(m.taxable),
       ]),
@@ -786,6 +788,7 @@ export async function buildReport(
         t("export.total"),
         roundMoney(vat.months.reduce((s, m) => s + m.received, 0)),
         roundMoney(vat.months.reduce((s, m) => s + m.refunds, 0)),
+        roundMoney(vat.months.reduce((s, m) => s + m.adjustments, 0)),
         roundMoney(vat.months.reduce((s, m) => s + m.owner_share, 0)),
         vat.turnover,
       ],
@@ -843,6 +846,7 @@ export type VatWindow = {
     month: string;
     received: number;
     refunds: number;
+    adjustments: number;
     owner_share: number;
     taxable: number;
   }[];
@@ -874,6 +878,7 @@ export async function loadVatWindow(db: Db, asOf: string): Promise<VatWindow> {
       month: row.month,
       received: row.received,
       refunds: row.refunds,
+      adjustments: row.adjustments,
       owner_share: row.owner_share,
       taxable: row.taxable,
     })),

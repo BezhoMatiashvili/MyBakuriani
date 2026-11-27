@@ -3,6 +3,7 @@
 import { useTranslations } from "next-intl";
 import { Link } from "@/i18n/navigation";
 import {
+  MAX_EXPORT_ROWS,
   PAYMENT_METHODS,
   REFUND_SOURCES,
   REFUND_STATUSES,
@@ -58,6 +59,8 @@ type ListPage = {
   page: number;
   pageSize: number;
   totals: { original: number; refunded: number; owner: number };
+  /** The totals stop at the row limit. */
+  truncated?: boolean;
 };
 
 export default function RefundsPage() {
@@ -134,6 +137,11 @@ export default function RefundsPage() {
         <EmptyState>{t("common.empty")}</EmptyState>
       ) : (
         <>
+          {data.truncated ? (
+            <Notice tone="warning">
+              {t("export.truncated", { count: MAX_EXPORT_ROWS })}
+            </Notice>
+          ) : null}
           <DataTable
             rows={data.rows}
             rowKey={(row) => `${row.source}:${row.id}`}

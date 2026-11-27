@@ -48,18 +48,18 @@ const reading = loaded.error
   : readInventory(loaded.body);
 if (!reading.ok) {
   console.log(
-    `Card: NO live data (${reading.reason}) -> the admin card shows.`,
+    `Card: NO live data (${reading.reason}) -> the last good reading for up to 2 h, then "unavailable".`,
   );
   process.exit(1);
 }
 
-const lifts = withLiveLifts(
-  [{ id: "lifts", items: [], value: { ka: "" } }],
-  reading.summary,
-)[0];
+const lifts = withLiveLifts([{ id: "lifts", items: [], value: { ka: "" } }], {
+  ...reading.summary,
+  checkedAt: new Date().toISOString(),
+})[0];
 console.log(`Read: ${loaded.source}`);
 console.log(
-  `Card: ${lifts.value.ka} (${lifts.value.en}), MTA last verified ${lifts.updatedAt ?? "(never)"}`,
+  `Card: ${lifts.value.ka} (${lifts.value.en}), checked ${lifts.updatedAt}, MTA last verified ${reading.summary.verifiedAt ?? "(never)"}`,
 );
 for (const item of lifts.items) {
   console.log(

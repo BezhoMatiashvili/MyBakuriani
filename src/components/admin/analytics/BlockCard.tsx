@@ -11,7 +11,8 @@ import {
   type BlockPayload,
   type ReportLabels,
 } from "@/lib/analytics/report";
-import { formatNumber, formatPrice } from "@/lib/utils/format";
+import { formatNumber } from "@/lib/utils/format";
+import { formatMoney } from "@/lib/finance/money";
 import ExportMenu from "./ExportMenu";
 
 /** One block's fetch: the last answer stays on screen while the next loads. */
@@ -19,6 +20,8 @@ export type BlockState<T> = {
   data: BlockPayload<T> | null;
   loading: boolean;
   error: boolean;
+  /** The last request failed (kept across refreshes until one succeeds). */
+  stale: boolean;
   reload: () => void;
 };
 
@@ -71,7 +74,7 @@ export function formatValue(
     return "—";
   }
   if (format === "percent") return `${value.toFixed(1)}%`;
-  if (format === "money") return formatPrice(value);
+  if (format === "money") return formatMoney(value);
   return formatNumber(value);
 }
 

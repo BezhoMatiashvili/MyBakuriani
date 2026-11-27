@@ -90,6 +90,15 @@ const nextConfig: NextConfig = {
         source: "/:locale(ka|en|ru)?/blog/:slug([^/.]+)",
         ...edgeCached,
       },
+      // The category list pages ("view all") are ISR too: under Next's
+      // year-long stale-while-revalidate Cloudflare served hours-old lists
+      // that missed the newest listings (measured on prod 2026-11-27). Kinds
+      // mirror the detail rule above (C65).
+      {
+        source:
+          "/:locale(ka|en|ru)?/:list(apartments|hotels|sales|food|services|entertainment|transport|employment)",
+        ...edgeCached,
+      },
       // Home and the blog index are ISR too, and Next's own header for them
       // allows a year of stale-while-revalidate: on a quiet site Cloudflare
       // kept serving a home page from before the latest blog posts. Bound it

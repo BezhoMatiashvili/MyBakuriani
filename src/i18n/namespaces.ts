@@ -159,6 +159,7 @@ export const DASHBOARD_NAMESPACES = [
   "DashboardShared",
   "DashboardSidebar",
   "DateRangeFilter",
+  "DeleteListing",
   "Error",
   "ExactLocationPicker",
   "FoodDashboard",

@@ -37,6 +37,7 @@ function useAnalyticsBlock<T>(
   const [data, setData] = useState<BlockPayload<T> | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
+  const [stale, setStale] = useState(false);
   const [tick, setTick] = useState(0);
 
   useEffect(() => {
@@ -53,11 +54,13 @@ function useAnalyticsBlock<T>(
       })
       .then((json) => {
         setData(json);
+        setStale(false);
         setLoading(false);
       })
       .catch(() => {
         if (controller.signal.aborted) return;
         setError(true);
+        setStale(true);
         setLoading(false);
       });
     return () => controller.abort();
@@ -72,7 +75,7 @@ function useAnalyticsBlock<T>(
   }, [refreshMs]);
 
   const reload = useCallback(() => setTick((n) => n + 1), []);
-  return { data, loading, error, reload };
+  return { data, loading, error, stale, reload };
 }
 
 /**

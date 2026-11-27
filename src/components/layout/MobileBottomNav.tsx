@@ -208,11 +208,6 @@ function getNavigation(role: string): RoleNavigation {
             icon: Users,
           },
           {
-            labelKey: "promoCodes",
-            href: "/dashboard/admin/promocodes",
-            icon: Sparkles,
-          },
-          {
             labelKey: "signupLinks",
             href: "/dashboard/admin/signup-links",
             icon: Link2,

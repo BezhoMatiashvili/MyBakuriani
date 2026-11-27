@@ -7,7 +7,11 @@ import { X, Sparkles } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { useAuth } from "@/lib/hooks/useAuth";
 import { optionKeyFor } from "@/lib/constants/listing-options";
-import { isValidGePhone, toLocalGePhone } from "@/lib/utils/number";
+import {
+  isValidPhone,
+  toLocalGePhone,
+  toStoredPhone,
+} from "@/lib/utils/number";
 import DateField from "@/components/shared/DateField";
 import TimeField from "@/components/shared/TimeField";
 import NumberField from "@/components/shared/NumberField";
@@ -111,7 +115,7 @@ export default function ManualTaskModal({
   }, [isOpen, onClose]);
 
   const priceNumber = Number(price.trim());
-  const phoneValid = isValidGePhone(phone);
+  const phoneValid = isValidPhone(phone);
   const selectedScheduledAt = useMemo(() => {
     if (!date || !time) return null;
     const parsed = new Date(`${date}T${time}`);
@@ -159,7 +163,7 @@ export default function ManualTaskModal({
     // getFullYear/getMonth/getDate, so the two must agree.
     const payload = {
       client_name: clientName.trim(),
-      client_phone: `+995${phone}`,
+      client_phone: toStoredPhone(phone),
       address: address.trim(),
       cleaning_type: cleaningType,
       scheduled_at: selectedScheduledAt!,

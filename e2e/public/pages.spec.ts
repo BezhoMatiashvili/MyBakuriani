@@ -53,8 +53,9 @@ test.describe("Landing page", () => {
     await expect(page.getByTestId("search-desktop-filters")).toHaveText(
       "ფასი, ტევადობა...",
     );
+    // Nothing picked: the field shows its placeholder, never a zone.
     const zoneButton = page
-      .getByRole("button", { name: "დიდველი / კრისტალი", exact: true })
+      .getByRole("button", { name: "მაგ. ბაკურიანი", exact: true })
       .first();
     // A click before React attaches its handlers is lost.
     await expect

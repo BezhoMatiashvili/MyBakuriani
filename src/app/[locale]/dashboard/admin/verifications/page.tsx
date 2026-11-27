@@ -17,7 +17,10 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { Skeleton } from "@/components/ui/skeleton";
-import { formatDate, formatPhone, formatRelativeGe } from "@/lib/utils/format";
+import { formatPhone, formatRelativeGe } from "@/lib/utils/format";
+import { isOverBacklog } from "@/lib/admin/backlog";
+import { ErrorState } from "@/components/admin/finance/ui";
+import { useDayFormat } from "@/components/admin/statuses/shared";
 import type { PendingListing } from "@/app/api/admin/listings/pending/route";
 import ListingAuditPanel from "@/components/admin/ListingAuditPanel";
 import OwnershipVerificationsPanel from "@/components/admin/OwnershipVerificationsPanel";
@@ -128,6 +131,9 @@ export default function VerificationsPage() {
   const [changesCount, setChangesCount] = useState(0);
   const [ownershipCount, setOwnershipCount] = useState(0);
   const [nowTick, setNowTick] = useState(() => Date.now());
+  // A failed queue load is an error, not an empty queue.
+  const [loadFailed, setLoadFailed] = useState(false);
+  const day = useDayFormat();
 
   // A bell click while already on this page changes only the query string,
   // which does not remount the page: follow it to the linked queue.
@@ -197,6 +203,7 @@ export default function VerificationsPage() {
       } catch (err) {
         if (!active) return;
         toast.error(err instanceof Error ? err.message : "შეცდომა");
+        setLoadFailed(true);
       } finally {
         if (active) setLoading(false);
       }
@@ -294,12 +301,15 @@ export default function VerificationsPage() {
       return {
         ...item,
         elapsedHours,
-        isOver24: elapsedHours > 24,
+        isOver24: isOverBacklog(item.created_at, nowTick),
       };
     });
   }, [filtered, nowTick]);
 
-  const over24Count = rows.filter((it) => it.isOver24).length;
+  // The whole queue, not what the search or category chip leaves on screen.
+  const over24Count = items.filter((it) =>
+    isOverBacklog(it.created_at, nowTick),
+  ).length;
   const totalPages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
   const safePage = Math.min(page, totalPages);
   const paginated = rows.slice(
@@ -449,6 +459,13 @@ export default function VerificationsPage() {
               <Skeleton key={idx} className="h-20 w-full rounded-xl" />
             ))}
           </div>
+        ) : loadFailed ? (
+          <div className="p-6">
+            <ErrorState
+              message="ვერ ჩაიტვირთა მონაცემები"
+              onRetry={() => window.location.reload()}
+            />
+          </div>
         ) : paginated.length === 0 ? (
           <div className="flex min-h-[220px] flex-col items-center justify-center gap-2 text-[#94A3B8]">
             <Search className="h-9 w-9" />
@@ -510,7 +527,7 @@ export default function VerificationsPage() {
                       {item.title}
                     </p>
                     <p className="mt-1 text-xs text-[#94A3B8]">
-                      {formatDate(item.created_at)} •{" "}
+                      {day(item.created_at)} •{" "}
                       {item.elapsedHours > 0
                         ? formatRelativeGe(item.created_at, "ka", nowTick) ||
                           "ახლახან"
@@ -706,13 +723,16 @@ function ContentChangeRequestsPanel({
 }) {
   const [items, setItems] = useState<ContentChangeRequest[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [expanded, setExpanded] = useState<string | null>(null);
+  const day = useDayFormat();
   const tShared = useTranslations("AdminShared");
   const roleLabel = (role?: string | null) =>
     !role ? "" : tShared.has(`roles.${role}`) ? tShared(`roles.${role}`) : role;
   const load = async () => {
     setLoading(true);
+    setLoadFailed(false);
     try {
       const response = await fetch(
         "/api/admin/content-change-requests?status=pending",
@@ -723,6 +743,7 @@ function ContentChangeRequestsPanel({
       setItems(payload.items ?? []);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "შეცდომა");
+      setLoadFailed(true);
     } finally {
       setLoading(false);
     }
@@ -791,6 +812,13 @@ function ContentChangeRequestsPanel({
           <Skeleton className="h-24 w-full" />
           <Skeleton className="h-24 w-full" />
         </div>
+      ) : loadFailed ? (
+        <div className="p-6">
+          <ErrorState
+            message="ვერ ჩაიტვირთა მონაცემები"
+            onRetry={() => void load()}
+          />
+        </div>
       ) : items.length === 0 ? (
         <div className="p-10 text-center text-sm font-medium text-[#94A3B8]">
           მიმდინარე მოთხოვნები არ არის
@@ -822,7 +850,7 @@ function ContentChangeRequestsPanel({
                 </p>
                 <p className="mt-1 text-xs text-[#64748B]">
                   {roleLabel(item.requester?.role)} ·{" "}
-                  {formatDate(item.created_at)} ·{" "}
+                  {day(item.created_at)} ·{" "}
                   {item.request_kind === "food_discount"
                     ? `−${String(item.proposed_values.discount_percent ?? "?")}% · ${Number(item.quoted_amount_gel ?? 0).toFixed(2)} ₾ · ${item.quoted_duration_hours ?? 0} სთ`
                     : item.request_kind === "menu_item_discount"

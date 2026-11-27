@@ -3,8 +3,9 @@
 // scripts/unit/status-card-live-page.test.mjs can import it.
 //
 // getLiveStatusCards falls back to the admin cards and, without a DB row, to
-// DEFAULT_STATUS_CARDS ("-4°C", "3/5 ღია"): text that is not a reading. A card
-// is printed only when it carries one; otherwise the page says "unavailable".
+// DEFAULT_STATUS_CARDS ("-4°C"): text that is not a reading (the lifts card
+// has no such fallback). A card is printed only when it carries one; otherwise
+// the page says "unavailable".
 
 import type { StatusCard } from "./types";
 
@@ -37,8 +38,7 @@ export function isEmbeddableCamera(href: string): boolean {
 // Weather and road: rows exist only once the provider answered (withLiveRoad
 // always adds them; withWeatherCard adds the forecast days when it gets any, so
 // a reading without a forecast reads as unavailable, never as a made-up one).
-// Lifts print only with their date: MTA's last verification, or the admin's
-// change while MTA's feed fails.
+// Lifts print only with their date: when we last read MTA's feed.
 export function readingCard(
   cards: readonly StatusCard[],
   id: "weather" | "lifts" | "road",

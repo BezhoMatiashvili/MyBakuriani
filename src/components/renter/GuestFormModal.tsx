@@ -8,7 +8,11 @@ import { Ban, X, UserPlus } from "lucide-react";
 import DateField from "@/components/shared/DateField";
 import NumberField from "@/components/shared/NumberField";
 import PhoneInput from "@/components/forms/PhoneInput";
-import { isValidGePhone, toLocalGePhone } from "@/lib/utils/number";
+import {
+  isValidPhone,
+  toLocalGePhone,
+  toStoredPhone,
+} from "@/lib/utils/number";
 import {
   datesInRange,
   isDateConflictError,
@@ -44,6 +48,7 @@ export default function GuestFormModal({
 }: GuestFormModalProps) {
   const t = useTranslations("RenterDashboard.modals.guestForm");
   const tShared = useTranslations("DashboardShared");
+  const tCommon = useTranslations("Shared");
   const tBooking = useTranslations("RenterDashboard.modals.addBooking");
 
   const { user } = useAuth();
@@ -151,7 +156,7 @@ export default function GuestFormModal({
 
   const isPhoneBlacklisted =
     requiresBooking &&
-    isValidGePhone(phone) &&
+    isValidPhone(phone) &&
     Boolean(blacklistedPhoneKeys?.has(toLocalGePhone(phone)));
 
   useEffect(() => {
@@ -177,7 +182,7 @@ export default function GuestFormModal({
       (requiresBooking && (!datesValid || !propertyId)) ||
       saving ||
       Boolean(financeError) ||
-      (phone && !isValidGePhone(phone))
+      (phone && !isValidPhone(phone))
     )
       return;
 
@@ -185,7 +190,7 @@ export default function GuestFormModal({
     try {
       const payload = {
         name: trimmedName,
-        phone: phone ? "+995" + phone : null,
+        phone: phone ? toStoredPhone(phone) : null,
         note: note.trim() || null,
       };
 
@@ -365,11 +370,16 @@ export default function GuestFormModal({
                     value={phone}
                     onChange={setPhone}
                     error={
-                      phone && !isValidGePhone(phone)
+                      phone && !isValidPhone(phone)
                         ? tShared("invalidPhone")
                         : null
                     }
                   />
+                  {requiresBooking && phone.startsWith("+") && (
+                    <p className="mt-1.5 text-[11px] font-semibold text-[#64748B]">
+                      {tCommon("foreignPhoneNoSms")}
+                    </p>
+                  )}
                   {isPhoneBlacklisted && (
                     <p className="mt-1.5 text-[11px] font-semibold text-[#B45309]">
                       {tShared("phoneBlacklistedWarning")}
@@ -486,7 +496,7 @@ export default function GuestFormModal({
                   (requiresBooking && (!datesValid || !propertyId)) ||
                   Boolean(financeError) ||
                   saving ||
-                  (phone && !isValidGePhone(phone))
+                  (phone && !isValidPhone(phone))
                     ? true
                     : false
                 }

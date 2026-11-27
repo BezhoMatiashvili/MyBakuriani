@@ -54,6 +54,15 @@ export function LiveNowBlock({
         <Skeleton className="h-40 rounded-2xl" />
       ) : (
         <>
+          {/* A failed refresh keeps the last numbers: say they are old. */}
+          {state.stale && (
+            <p
+              role="status"
+              className="mb-3 text-[12px] font-semibold text-[#B45309]"
+            >
+              {t("live.stale", { time: tbilisiClock(data.at) })}
+            </p>
+          )}
           <div className="flex items-center gap-3">
             <span className="relative flex h-3 w-3 shrink-0" aria-hidden>
               <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#10B981] opacity-60 motion-reduce:animate-none" />

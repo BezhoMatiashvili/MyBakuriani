@@ -6,6 +6,7 @@ import { Copy, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Skeleton } from "@/components/ui/skeleton";
 import { AdminSearchInput } from "@/components/admin/AdminSearchInput";
+import { ErrorState } from "@/components/admin/finance/ui";
 import {
   SIGNUP_LINK_PRESETS,
   type SignupLinkPresetKey,
@@ -44,6 +45,8 @@ export default function SignupLinksPage() {
   const t = useTranslations("AdminSignupLinks");
   const tShared = useTranslations("AdminShared");
   const [loading, setLoading] = useState(true);
+  // A failed load is an error, not "0 active links".
+  const [loadFailed, setLoadFailed] = useState(false);
   const [links, setLinks] = useState<SignupLink[]>([]);
   const [form, setForm] = useState({
     label: "",
@@ -57,15 +60,21 @@ export default function SignupLinksPage() {
 
   const load = useCallback(async () => {
     setLoading(true);
-    const res = await fetch("/api/admin/signup-links", { cache: "no-store" });
-    const payload = await res.json();
-    if (!res.ok) {
-      toast.error(payload.error ?? tShared("loadFailed"));
-      setLinks([]);
-    } else {
+    setLoadFailed(false);
+    try {
+      const res = await fetch("/api/admin/signup-links", { cache: "no-store" });
+      const payload = await res.json();
+      if (!res.ok || !Array.isArray(payload.links)) {
+        throw new Error(payload.error ?? tShared("loadFailed"));
+      }
       setLinks(payload.links as SignupLink[]);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : tShared("loadFailed"));
+      setLinks([]);
+      setLoadFailed(true);
+    } finally {
+      setLoading(false);
     }
-    setLoading(false);
   }, [tShared]);
 
   useEffect(() => {
@@ -279,7 +288,9 @@ export default function SignupLinksPage() {
 
         <section className="min-h-[329px] rounded-[24px] border border-[#E2E8F0] bg-white p-5 shadow-[0px_4px_20px_-2px_rgba(0,0,0,0.04)] sm:p-8">
           <h2 className="pb-6 text-[14px] font-bold leading-[21px] text-[#1E293B]">
-            {t("activeLinks", { count: activeLinks.length })}
+            {t("activeLinks", {
+              count: loading || loadFailed ? "—" : activeLinks.length,
+            })}
           </h2>
           <AdminSearchInput
             value={search}
@@ -292,6 +303,8 @@ export default function SignupLinksPage() {
               Array.from({ length: 2 }).map((_, idx) => (
                 <Skeleton key={idx} className="h-[104px] w-full rounded-xl" />
               ))
+            ) : loadFailed ? (
+              <ErrorState message={tShared("loadFailed")} onRetry={load} />
             ) : filteredActiveLinks.length === 0 ? (
               <p className="py-8 text-center text-sm text-[#94A3B8]">
                 {t("noActiveLinks")}

@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { Link } from "@/i18n/navigation";
 import Modal from "@/components/shared/Modal";
 import {
+  MAX_EXPORT_ROWS,
   INVOICE_DISPLAY_STATUSES,
   INVOICE_VIEWS,
   isOneOf,
@@ -67,6 +68,8 @@ type ListPage = {
   page: number;
   pageSize: number;
   totals: { total: number; paid: number; remaining: number };
+  /** The totals stop at the row limit. */
+  truncated?: boolean;
 };
 
 type Template = {
@@ -210,6 +213,11 @@ function Register({ view }: { view: (typeof INVOICE_VIEWS)[number] }) {
         <EmptyState>{t("empty")}</EmptyState>
       ) : (
         <>
+          {data.truncated ? (
+            <Notice tone="warning">
+              {tf("export.truncated", { count: MAX_EXPORT_ROWS })}
+            </Notice>
+          ) : null}
           <DataTable
             rows={data.rows}
             rowKey={(row) => row.id}

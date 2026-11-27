@@ -6,11 +6,14 @@ import { Building2, Check, Eye, Loader2, Search, X } from "lucide-react";
 import { toast } from "sonner";
 import { Skeleton } from "@/components/ui/skeleton";
 import { AdminSearchInput } from "@/components/admin/AdminSearchInput";
-import { formatDate, formatPhone } from "@/lib/utils/format";
+import { formatPhone } from "@/lib/utils/format";
+import { useDayFormat } from "@/components/admin/statuses/shared";
 import type { AdminCompany } from "@/app/api/admin/companies/route";
 
 export default function AdminCompaniesPage() {
   const t = useTranslations("Organizations");
+  // Tbilisi calendar day, whatever the browser's zone.
+  const day = useDayFormat();
   const [loading, setLoading] = useState(true);
   const [items, setItems] = useState<AdminCompany[]>([]);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -164,7 +167,7 @@ export default function AdminCompaniesPage() {
                     {" • "}
                     {t("admin.owner")} {c.owner?.display_name ?? "—"}
                     {c.owner?.phone ? ` (${formatPhone(c.owner.phone)})` : ""}
-                    {c.created_at ? ` • ${formatDate(c.created_at)}` : ""}
+                    {c.created_at ? ` • ${day(c.created_at)}` : ""}
                   </p>
                 </div>
               </div>

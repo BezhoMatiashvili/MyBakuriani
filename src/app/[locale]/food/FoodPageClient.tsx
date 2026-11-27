@@ -13,11 +13,14 @@ import ScrollReveal from "@/components/shared/ScrollReveal";
 import BannerSlot from "@/components/banners/BannerSlot";
 import { interleaveSponsored } from "@/lib/ad-rotation";
 import { ResponsiveFilterSheet } from "@/components/shared/ResponsiveFilterSheet";
+import { keywordFilter } from "@/lib/search/keyword";
+import { RESTAURANT_TYPES } from "@/lib/constants/listing-options";
 import { isDiscountActive } from "@/lib/utils/pricing";
 
 const OBJECT_TYPES = ["all", "restaurant", "bar", "fastfood", "other"] as const;
 
-// `value` is matched against DB `location` values and must stay Georgian.
+// `value` is the start of a zone's name_ka, which `location` holds ("დიდველი /
+// კრისტალი"), so it must stay Georgian.
 const LOCATION_FILTERS = [
   { value: "all", key: "all" },
   { value: "დიდველი", key: "didveli" },
@@ -27,7 +30,7 @@ const LOCATION_FILTERS = [
   { value: "other", key: "other" },
 ] as const;
 
-const KNOWN_LOCATIONS = new Set(["დიდველი", "კოხტა", "ცენტრი", "25-იანები"]);
+const KNOWN_LOCATIONS = ["დიდველი", "კოხტა", "ცენტრი", "25-იანები"];
 
 const ITEMS_PER_PAGE = 9;
 
@@ -51,25 +54,28 @@ type PublicService = Pick<
   | "created_at"
   | "best_active_menu_item_discount_percent"
   | "ownership_verified"
+  | "restaurant_type"
+  | "description"
 >;
 
 interface Props {
   services: PublicService[];
 }
 
+// The form stores restaurant_type as its Georgian label (RESTAURANT_TYPES).
 function matchesObjectType(s: PublicService, value: string): boolean {
-  const cuisine = (s.cuisine_type ?? "").toLowerCase();
+  const code = RESTAURANT_TYPES.find(
+    (t) => t.label === s.restaurant_type || t.value === s.restaurant_type,
+  )?.value;
   switch (value) {
     case "restaurant":
-      return cuisine === "georgian" || cuisine === "european";
+      return code === "restaurant";
     case "bar":
-      return cuisine === "bar";
+      return code === "bar";
     case "fastfood":
-      return cuisine === "fastfood" || cuisine === "pizza";
+      return code === "fast_food";
     case "other":
-      return !["georgian", "european", "bar", "fastfood", "pizza"].includes(
-        cuisine,
-      );
+      return !["restaurant", "bar", "fast_food"].includes(code ?? "");
     default:
       return true;
   }
@@ -84,6 +90,7 @@ export default function FoodPageClient({ services }: Props) {
   const [currentPage, setCurrentPage] = useState(1);
 
   const filtered = useMemo(() => {
+    const matches = keywordFilter(searchQuery);
     return services
       .filter((s) => {
         if (activeType !== "all" && !matchesObjectType(s, activeType))
@@ -91,17 +98,18 @@ export default function FoodPageClient({ services }: Props) {
         if (activeLocation !== "all") {
           const loc = s.location ?? "";
           if (activeLocation === "other") {
-            if (KNOWN_LOCATIONS.has(loc)) return false;
-          } else if (loc !== activeLocation) {
+            if (KNOWN_LOCATIONS.some((zone) => loc.includes(zone))) return false;
+          } else if (!loc.includes(activeLocation)) {
             return false;
           }
         }
-        if (
-          searchQuery &&
-          !s.title.toLowerCase().includes(searchQuery.toLowerCase())
-        )
-          return false;
-        return true;
+        return matches({
+          kind: "service",
+          type: s.category,
+          title: s.title,
+          location: s.location,
+          body: [s.description, s.cuisine_type, s.restaurant_type].join(" "),
+        });
       })
       .sort((a, b) => {
         // SUPER VIP → VIP → active menu discount → newest (2026 price list:

@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import Modal from "@/components/shared/Modal";
 import NumberField from "@/components/shared/NumberField";
 import { Link } from "@/i18n/navigation";
+import { parseMoney } from "@/lib/finance/money";
 
 // Admin gift dialog for one client (admin clients list + client detail page):
 // a wallet bonus in ₾ or free SMS credits through /api/admin/clients/bonus,
@@ -52,17 +53,20 @@ export function ClientGiftModal({
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (!client) return;
-    const n = Number(value);
+    const amount = parseMoney(value);
+    const credits = Number(value);
     if (
       kind === "balance" &&
-      (!Number.isFinite(n) || n <= 0 || n > MAX_BONUS_GEL)
+      (amount === null || amount <= 0 || amount > MAX_BONUS_GEL)
     ) {
       toast.error(t("bonusAmountInvalid"));
       return;
     }
     if (
       kind === "sms" &&
-      (!Number.isInteger(n) || n < 1 || n > MAX_GIFT_SMS_CREDITS)
+      (!Number.isInteger(credits) ||
+        credits < 1 ||
+        credits > MAX_GIFT_SMS_CREDITS)
     ) {
       toast.error(t("giftSmsInvalid"));
       return;
@@ -75,7 +79,7 @@ export function ClientGiftModal({
         body: JSON.stringify({
           user_id: client.id,
           kind,
-          ...(kind === "balance" ? { amount: n } : { credits: n }),
+          ...(kind === "balance" ? { amount } : { credits }),
           comment: comment.trim() || undefined,
         }),
       });
@@ -168,6 +172,7 @@ export function ClientGiftModal({
               min={0}
               max={MAX_BONUS_GEL}
               decimals={2}
+              commaDecimal
               suffix="₾"
               placeholder="0"
               accent="green"

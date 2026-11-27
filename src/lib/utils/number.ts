@@ -10,6 +10,12 @@
 export interface SanitizeOptions {
   allowNegative?: boolean;
   allowDecimal?: boolean;
+  /**
+   * Keep a typed comma instead of dropping it, for a field of lari with tetri
+   * ("1,5" must not become 15); commaToDot() reads it once typing ends. Off by
+   * default: elsewhere "55,000" is a grouped number.
+   */
+  commaDecimal?: boolean;
 }
 
 /**
@@ -19,23 +25,42 @@ export interface SanitizeOptions {
  */
 export function sanitizeNumericString(
   raw: string,
-  { allowNegative = false, allowDecimal = false }: SanitizeOptions = {},
+  {
+    allowNegative = false,
+    allowDecimal = false,
+    commaDecimal = false,
+  }: SanitizeOptions = {},
 ): string {
   if (!raw) return "";
-  let s = raw.replace(allowDecimal ? /[^0-9.\-]/g : /[^0-9\-]/g, "");
+  const comma = allowDecimal && commaDecimal;
+  let s = raw.replace(
+    comma ? /[^0-9.,\-]/g : allowDecimal ? /[^0-9.\-]/g : /[^0-9\-]/g,
+    "",
+  );
 
   const negative = allowNegative && s.startsWith("-");
   s = s.replace(/-/g, "");
 
   if (allowDecimal) {
-    const firstDot = s.indexOf(".");
-    if (firstDot !== -1) {
-      // collapse any further dots
-      s = s.slice(0, firstDot + 1) + s.slice(firstDot + 1).replace(/\./g, "");
+    const first = s.search(comma ? /[.,]/ : /\./);
+    if (first !== -1) {
+      // collapse any further separators
+      s =
+        s.slice(0, first + 1) +
+        s.slice(first + 1).replace(comma ? /[.,]/g : /\./g, "");
     }
   }
 
   return (negative ? "-" : "") + s;
+}
+
+/**
+ * A comma typed as the decimal point ("1,5", "0,25") becomes a dot. Any other
+ * comma is left, so the text reads as invalid rather than as a different
+ * number ("1,000" is neither 1 nor stored).
+ */
+export function commaToDot(value: string): string {
+  return /^\d*,\d{0,2}$/.test(value) ? value.replace(",", ".") : value;
 }
 
 /** Parse a numeric string to a finite number, or null if empty/invalid. */
@@ -87,33 +112,38 @@ export function clampNumericString(
 
 /**
  * A Georgian mobile number: exactly 9 digits, leading "5" (the value stored by
- * PhoneInput, without the +995 prefix).
+ * PhoneInput, without the +995 prefix). A "+…" value is a foreign number, never
+ * this, though its digits may look alike.
  */
 export function isValidGePhone(value: string | null | undefined): boolean {
-  if (!value) return false;
+  if (!value || value.startsWith("+")) return false;
   return /^5\d{8}$/.test(value.replace(/\D/g, ""));
 }
 
 /**
  * Whether a stored `whatsapp` value is a real, displayable number. Mirrors the
  * `has_whatsapp` derivation on the `public_properties`/`public_services` views
- * (`regexp_replace(whatsapp, '[^0-9]', '', 'g') ~ '^(995)?5[0-9]{8}$'`) so the
- * owner/admin preview path — which reads the raw table, not the view — shows
- * the WhatsApp button under the same rule the public page uses.
+ * (a Georgian mobile by its digits, or `is_foreign_phone`) so the owner/admin
+ * preview path — which reads the raw table, not the view — shows the WhatsApp
+ * button under the same rule the public page uses.
  */
 export function hasValidWhatsapp(value: string | null | undefined): boolean {
   if (!value) return false;
-  return /^(995)?5\d{8}$/.test(value.replace(/\D/g, ""));
+  return (
+    /^(995)?5\d{8}$/.test(value.replace(/\D/g, "")) || isForeignPhone(value)
+  );
 }
 
 /**
  * Normalize a stored phone (e.g. "+995599123456", "599123456", or legacy
- * garbage) down to the bare 9-digit local form that PhoneInput expects when
- * seeding a field for editing. Drops a leading "995" country code and caps at
- * 9 digits so over-long legacy values stay editable rather than blank.
+ * garbage) down to the form PhoneInput holds, for seeding a field and for
+ * matching two numbers. Drops a leading "995" country code and caps at 9 digits
+ * so over-long legacy values stay editable rather than blank; a foreign "+…"
+ * number is kept (C56).
  */
 export function toLocalGePhone(value: string | null | undefined): string {
   if (!value) return "";
+  if (value.startsWith("+")) return sanitizeGePhone(value);
   let d = value.replace(/\D/g, "");
   if (d.length > 9 && d.startsWith("995")) d = d.slice(3);
   return d.slice(0, 9);
@@ -133,14 +163,14 @@ const GE_LANDLINE =
  * refuses one (C56).
  */
 export function isGeLandline(value: string | null | undefined): boolean {
-  if (!value) return false;
+  if (!value || value.startsWith("+")) return false;
   return GE_LANDLINE.test(value.replace(/\D/g, ""));
 }
 
 /**
- * A listing's or company's public contact phone (C56): a Georgian mobile or a
- * landline, 9 digits without +995. Anything texted, signed in with, matched or
- * opened in WhatsApp stays isValidGePhone (mobile only).
+ * A Georgian contact phone (C56): a mobile or a landline, 9 digits without
+ * +995. A form checks its contact phone with isValidContactPhone, which also
+ * takes a foreign number.
  */
 export function isValidGeContactPhone(
   value: string | null | undefined,
@@ -162,13 +192,22 @@ function geLocalDigits(value: string): string {
 }
 
 /**
- * What a phone field holds (at most 9 digits, as PhoneInput stores them) from
- * typed, pasted or stored text: "+995 …", "00995 …" and a trunk 0 are dropped,
- * so "0322 12 34 56" becomes "322123456".
+ * What a phone field holds from typed, pasted or stored text: a Georgian
+ * number's local digits (at most 9: "+995 …", "00995 …" and a trunk 0 are
+ * dropped, so "0322 12 34 56" becomes "322123456"), or a foreign number as "+"
+ * and at most 15 digits, also when typed as "00 …". A foreign number written
+ * with its "+" or "00" is never cut down into a Georgian one (C56).
  */
 export function sanitizeGePhone(value: string | null | undefined): string {
   if (!value) return "";
-  return geLocalDigits(value).slice(0, 9);
+  // Text pasted from a contact card may open with a bracket or invisible marks.
+  const text = value.replace(/^[^+\d]+/, "");
+  const international = text.match(/^(?:\+|00)([\s\S]*)$/)?.[1];
+  if (international === undefined) return geLocalDigits(text).slice(0, 9);
+  const digits = international.replace(/\D/g, "");
+  return digits.startsWith("995")
+    ? geLocalDigits(digits.slice(3)).slice(0, 9)
+    : `+${digits.slice(0, 15)}`;
 }
 
 /**
@@ -184,14 +223,66 @@ export function groupGePhone(digits: string): string {
 }
 
 /**
- * The tel: target ("+995" + 9 digits) of a stored contact phone that is a
- * Georgian mobile or landline, else null. Never truncates. WhatsApp links stay
- * on normalizeE164Phone (mobile only).
+ * "+995" + 9 digits of a stored phone that is a Georgian mobile or landline,
+ * else null. Never truncates. Links are built with toDialE164 / toMobileE164.
  */
 export function toGeContactE164(value: unknown): string | null {
   if (typeof value !== "string") return null;
   const local = geLocalDigits(value);
   return isValidGeContactPhone(local) ? `+995${local}` : null;
+}
+
+// Foreign numbers (C56): any contact field may hold one, written with its
+// country code. It is saved, called and opened in WhatsApp, never texted or
+// signed in with. SQL public.is_foreign_phone holds the same pattern.
+
+/** What people type between the digits of a number. */
+const PHONE_SEPARATORS = /[\s().-]/g;
+
+/**
+ * "+" and 7 to 15 digits, not Georgia's +995, and not "+5" and 8 digits: the SMS
+ * code drops the "+" and would text that as a Georgian mobile.
+ */
+export function isForeignPhone(value: string | null | undefined): boolean {
+  if (!value) return false;
+  return /^\+(?!995)(?!5\d{8}$)[1-9]\d{6,14}$/.test(
+    value.replace(PHONE_SEPARATORS, ""),
+  );
+}
+
+/** A field value that can take a message: a Georgian mobile or a foreign number. */
+export function isValidPhone(value: string | null | undefined): boolean {
+  return isForeignPhone(value) || isValidGePhone(value);
+}
+
+/**
+ * A listing's or company's public contact phone: a Georgian mobile or landline,
+ * or a foreign number.
+ */
+export function isValidContactPhone(value: string | null | undefined): boolean {
+  return isForeignPhone(value) || isValidGeContactPhone(value);
+}
+
+/** What is saved for a non-empty field value: "+995" before Georgian digits. */
+export function toStoredPhone(value: string): string {
+  return value.startsWith("+") ? value : `+995${value}`;
+}
+
+/** The tel: target of a stored contact phone, else null. */
+export function toDialE164(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  return isForeignPhone(value)
+    ? value.replace(PHONE_SEPARATORS, "")
+    : toGeContactE164(value);
+}
+
+/**
+ * The WhatsApp or job applicant's number of a stored value: a foreign number or
+ * a Georgian mobile, never a Georgian landline.
+ */
+export function toMobileE164(value: unknown): string | null {
+  const phone = toDialE164(value);
+  return phone?.startsWith("+995") && !phone.startsWith("+9955") ? null : phone;
 }
 
 /** Georgian personal ID: exactly 11 digits. */

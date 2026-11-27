@@ -8,7 +8,8 @@ import {
   tbilisiToday,
 } from "@/lib/finance/filters";
 import { roundMoney, thresholdStatus } from "@/lib/finance/money";
-import { loadSettings } from "@/lib/finance/server/data";
+import { loadOwnerPayables, loadSettings } from "@/lib/finance/server/data";
+import { fetchAllRows } from "@/lib/data/fetchAllRows";
 import { financeErrorResponse } from "@/lib/finance/server/http";
 import { loadVatWindow } from "@/lib/finance/server/reports";
 
@@ -18,7 +19,9 @@ export const runtime = "nodejs";
 // Every number is read from one SQL definition: finance_tax_year() for the
 // month, the year and the small-business estimate, finance_vat_window() for
 // VAT, finance_owner_payables() for third-party money. Wallet usage is
-// management information and never part of the cash totals.
+// management information and never part of the cash totals. Refunds made in
+// the Keepz portal are not in any of them (only flagged), so their count is
+// returned for a warning.
 
 export async function GET() {
   const guard = await requireAdmin();
@@ -33,21 +36,26 @@ export async function GET() {
       settings,
       tax,
       vat,
-      owners,
-      invoices,
+      payables,
+      open,
       usage,
       reconciliation,
       recent,
+      external,
     ] = await Promise.all([
       loadSettings(db),
       db.rpc("finance_tax_year", { p_year: year }),
       loadVatWindow(db, today),
-      db.rpc("finance_owner_payables"),
-      db
-        .from("finance_invoices_v")
-        .select("remaining, is_overdue")
-        .in("status", ["issued", "sent"])
-        .gt("remaining", 0),
+      loadOwnerPayables(db),
+      fetchAllRows((from, to) =>
+        db
+          .from("finance_invoices_v")
+          .select("remaining, is_overdue")
+          .in("status", ["issued", "sent"])
+          .gt("remaining", 0)
+          .order("id")
+          .range(from, to),
+      ),
       db.rpc("finance_wallet_usage", {
         p_from: dayStart(thisMonth),
         p_to: dayEndExclusive(today),
@@ -60,15 +68,12 @@ export async function GET() {
         .order("occurred_at", { ascending: false })
         .order("id")
         .limit(8),
+      db
+        .from("finance_refunds_v")
+        .select("id", { count: "exact", head: true })
+        .eq("source", "keepz_external"),
     ]);
-    for (const result of [
-      tax,
-      owners,
-      invoices,
-      usage,
-      reconciliation,
-      recent,
-    ]) {
+    for (const result of [tax, usage, reconciliation, recent, external]) {
       if (result.error) throw result.error;
     }
 
@@ -82,8 +87,6 @@ export async function GET() {
       );
     const ytdTaxable = ytd((m) => m.taxable);
     const warn = settings.threshold_warning_percent;
-    const payables = owners.data ?? [];
-    const open = invoices.data ?? [];
 
     return Response.json({
       today,
@@ -140,6 +143,7 @@ export async function GET() {
         reconciliation: reconciliation.data?.[0] ?? null,
       },
       recent: recent.data ?? [],
+      externalRefunds: external.count ?? 0,
       issuerComplete: Boolean(
         settings.legal_name?.trim() && settings.tax_id?.trim(),
       ),

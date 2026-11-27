@@ -103,14 +103,6 @@ export function safeStorageImageUrl(value: unknown): string | null {
   }
 }
 
-/** Only normalized Georgian mobile numbers are emitted in tel/WhatsApp URLs. */
-export function normalizeE164Phone(value: unknown): string | null {
-  if (typeof value !== "string") return null;
-  const digits = value.replace(/[^0-9]/g, "");
-  const local = digits.startsWith("995") ? digits.slice(3) : digits;
-  return /^5\d{8}$/.test(local) ? `+995${local}` : null;
-}
-
 export function safeCsvCell(value: unknown): string {
   // A real number stays a number cell (a negative amount is not a formula).
   if (typeof value === "number" && Number.isFinite(value)) return String(value);

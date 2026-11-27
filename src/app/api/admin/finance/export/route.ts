@@ -2,7 +2,7 @@ import { requireAdmin } from "@/lib/auth/require-admin";
 import { createServiceClient } from "@/lib/supabase/admin";
 import { checkRateLimit } from "@/lib/rateLimit";
 import { toCsv } from "@/lib/security";
-import { isOneOf } from "@/lib/finance/constants";
+import { isOneOf, MAX_EXPORT_ROWS } from "@/lib/finance/constants";
 import { buildXlsx } from "@/lib/finance/xlsx";
 import { renderTablePdf } from "@/lib/finance/pdf";
 import { financeT } from "@/lib/finance/server/labels";
@@ -50,8 +50,14 @@ export async function GET(request: Request) {
     let body: Uint8Array<ArrayBuffer> | string;
     if (format === "csv") {
       // A CSV stays a plain table (no title lines or totals) so it imports
-      // cleanly; the BOM makes Excel read it as UTF-8.
-      body = `﻿${toCsv([built.columns.map((c) => c.header), ...built.rows])}`;
+      // cleanly; the BOM makes Excel read it as UTF-8. A list cut at the row
+      // limit says so in its last row.
+      const cut = t("export.truncated", { count: MAX_EXPORT_ROWS });
+      body = `﻿${toCsv([
+        built.columns.map((c) => c.header),
+        ...built.rows,
+        ...(built.meta.includes(cut) ? [[cut]] : []),
+      ])}`;
     } else if (format === "xlsx") {
       body = new Uint8Array(
         buildXlsx({

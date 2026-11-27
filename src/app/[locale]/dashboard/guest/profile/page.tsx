@@ -8,7 +8,12 @@ import { createClient } from "@/lib/supabase/client";
 import { useAuth } from "@/lib/hooks/useAuth";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { isValidGePhone, toLocalGePhone } from "@/lib/utils/number";
+import {
+  isValidPhone,
+  sanitizeGePhone,
+  toLocalGePhone,
+  toStoredPhone,
+} from "@/lib/utils/number";
 import type { Tables } from "@/lib/types/database";
 import { updateSelfServiceProfile } from "@/lib/self-service/client";
 import { NotificationPreferences } from "@/components/consent/NotificationPreferences";
@@ -17,6 +22,7 @@ import ChangePasswordCard from "@/components/auth/ChangePasswordCard";
 export default function GuestProfilePage() {
   const t = useTranslations("GuestProfile");
   const tShared = useTranslations("CreateShared");
+  const tCommon = useTranslations("Shared");
   const { user } = useAuth();
   const supabase = createClient();
 
@@ -70,7 +76,7 @@ export default function GuestProfilePage() {
   async function handleSave(e: React.FormEvent) {
     e.preventDefault();
     if (!user) return;
-    if (phone && !isValidGePhone(phone)) return;
+    if (phone && !isValidPhone(phone)) return;
     setSaving(true);
     setSaved(false);
     setReviewError("");
@@ -78,7 +84,7 @@ export default function GuestProfilePage() {
     try {
       await updateSelfServiceProfile({
         display_name: [firstName, lastName].filter(Boolean).join(" "),
-        phone: phone ? "+995" + phone : null,
+        phone: phone ? toStoredPhone(phone) : null,
       });
     } catch (cause) {
       error = cause instanceof Error ? cause : new Error("submit_failed");
@@ -90,7 +96,7 @@ export default function GuestProfilePage() {
           ? {
               ...current,
               display_name: [firstName, lastName].filter(Boolean).join(" "),
-              phone: phone ? "+995" + phone : null,
+              phone: phone ? toStoredPhone(phone) : null,
             }
           : current,
       );
@@ -250,16 +256,15 @@ export default function GuestProfilePage() {
               icon={<Phone className="h-4 w-4 text-[#94A3B8]" />}
               loading={loading}
               error={
-                phone && !isValidGePhone(phone) ? tShared("invalidPhone") : null
+                phone && !isValidPhone(phone) ? tShared("invalidPhone") : null
               }
+              hint={phone ? null : tCommon("foreignPhoneHint")}
             >
               <input
                 type="tel"
-                inputMode="numeric"
+                inputMode="tel"
                 value={phone}
-                onChange={(e) =>
-                  setPhone(e.target.value.replace(/\D/g, "").slice(0, 9))
-                }
+                onChange={(e) => setPhone(sanitizeGePhone(e.target.value))}
                 placeholder="599 12 34 56"
                 className="h-12 w-full rounded-xl border border-[#E2E8F0] bg-white pl-11 pr-4 text-[13px] font-semibold text-[#0F172A] focus:border-[#0F8F60] focus:outline-none focus:ring-2 focus:ring-[#0F8F60]/10"
               />
@@ -289,7 +294,7 @@ export default function GuestProfilePage() {
             </button>
             <button
               type="submit"
-              disabled={saving || (!!phone && !isValidGePhone(phone))}
+              disabled={saving || (!!phone && !isValidPhone(phone))}
               className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#0F8F60] px-6 py-3 text-[13px] font-bold text-white shadow-[0_6px_14px_-4px_rgba(15,143,96,0.35)] transition-colors hover:bg-[#0B7A52] disabled:opacity-60"
             >
               {saved ? (
@@ -340,12 +345,14 @@ function ProfileField({
   loading,
   children,
   error,
+  hint,
 }: {
   label: string;
   icon: React.ReactNode;
   loading: boolean;
   children: React.ReactNode;
   error?: string | null;
+  hint?: string | null;
 }) {
   return (
     <div>
@@ -363,6 +370,9 @@ function ProfileField({
             {children}
           </div>
           {error && <p className="mt-1 text-xs text-[#EF4444]">{error}</p>}
+          {!error && hint && (
+            <p className="mt-1 text-xs text-[#94A3B8]">{hint}</p>
+          )}
         </>
       )}
     </div>

@@ -1,9 +1,16 @@
 "use client";
 
-import { useState, useCallback, useEffect, useRef, useMemo } from "react";
+import {
+  useState,
+  useCallback,
+  useEffect,
+  useRef,
+  useMemo,
+  useTransition,
+} from "react";
 import Image from "next/image";
-import { useRouter, useSearchParams } from "next/navigation";
-import { Link } from "@/i18n/navigation";
+import { useSearchParams } from "next/navigation";
+import { Link, useRouter } from "@/i18n/navigation";
 import { SlidersHorizontal } from "lucide-react";
 import { useTranslations } from "next-intl";
 import type { Tables } from "@/lib/types/database";
@@ -30,7 +37,7 @@ import { SkierLoader } from "@/components/shared/SkierLoader";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { HERO_NOISE_BACKGROUND } from "@/lib/utils/heroTexture";
-import { sortByPromotion } from "@/lib/utils/pricing";
+import { FALLBACK_ZONES } from "@/lib/zones/types";
 import BannerSlot from "@/components/banners/BannerSlot";
 import { interleaveSponsored } from "@/lib/ad-rotation";
 import { blogSnippet } from "@/lib/blog/content";
@@ -43,25 +50,13 @@ import {
   type RentAdvancedFilters,
 } from "@/lib/search/rentSearchQuery";
 
-const ITEMS_PER_PAGE = 12;
-
-type ServiceRow = Tables<"services"> & {
-  has_whatsapp?: boolean;
-  best_active_menu_item_discount_percent?: number | null;
-  ownership_verified?: boolean;
-};
-type BlogRow = Tables<"blog_posts">;
-// The columns search/page.tsx selects: everything this client renders plus what
-// filterPropertiesLocally (the offline fallback) reads. Edge-function rows are
-// a superset.
+// What search/page.tsx passes for each kind of result.
 type SearchListing = Pick<
   Tables<"public_properties">,
   | "id"
   | "created_at"
   | "title"
-  | "description"
   | "location"
-  | "cadastral_code"
   | "photos"
   | "price_per_night"
   | "sale_price"
@@ -69,10 +64,7 @@ type SearchListing = Pick<
   | "sale_price_currency"
   | "capacity"
   | "rooms"
-  | "bathrooms"
-  | "area_sqm"
   | "type"
-  | "amenities"
   | "is_vip"
   | "is_super_vip"
   | "discount_percent"
@@ -81,6 +73,42 @@ type SearchListing = Pick<
   | "house_rules"
   | "ownership_verified"
 >;
+type SearchService = Pick<
+  Tables<"public_services">,
+  | "id"
+  | "created_at"
+  | "title"
+  | "category"
+  | "location"
+  | "photos"
+  | "price"
+  | "price_unit"
+  | "discount_percent"
+  | "discount_expires_at"
+  | "best_active_menu_item_discount_percent"
+  | "is_vip"
+  | "is_super_vip"
+  | "schedule"
+  | "operating_hours"
+  | "has_whatsapp"
+  | "driver_name"
+  | "vehicle_capacity"
+  | "vehicle_make"
+  | "transport_type"
+  | "vehicle_color"
+  | "features"
+  | "route"
+  | "routes"
+  | "description"
+  | "ownership_verified"
+>;
+interface SearchBlogCard {
+  id: string;
+  slug: string;
+  title: string;
+  excerpt: string;
+  image_url: string | null;
+}
 // One tab per category. global_search returns three buckets (properties,
 // services, blog); the property and service buckets are split here by
 // is_for_sale/type and by `category`, so every category gets its own tab.
@@ -114,7 +142,9 @@ function splitProperties(
   };
 }
 
-function splitServices(items: ServiceRow[]): Record<ServiceTab, ServiceRow[]> {
+function splitServices(
+  items: SearchService[],
+): Record<ServiceTab, SearchService[]> {
   const byCategory = (category: string) =>
     items.filter((s) => s.category === category);
   const named = ["food", "entertainment", "transport", "employment"];
@@ -128,8 +158,14 @@ function splitServices(items: ServiceRow[]): Record<ServiceTab, ServiceRow[]> {
 }
 
 interface Props {
-  initialProperties: SearchListing[];
+  /** The results for the current URL, computed by search/page.tsx. */
+  properties: SearchListing[];
+  services: SearchService[];
+  blog: SearchBlogCard[];
+  /** No result holds every keyword: these are the closest ones. */
+  partial: boolean;
   statusCards: StatusCard[];
+  // The URL's values for these results.
   initialLocation?: string;
   initialCheckIn?: string;
   initialCheckOut?: string;
@@ -145,106 +181,6 @@ interface SearchState {
   checkOut: string;
   guests: number | "";
   keyword: string;
-}
-
-function filterPropertiesLocally(
-  items: SearchListing[],
-  search: SearchState,
-  currentFilters: Filters,
-  currentMode: "rent" | "sale",
-) {
-  const locationQuery = search.location.trim().toLowerCase();
-  const keywordQuery = search.keyword.trim().toLowerCase();
-
-  return items.filter((property) => {
-    const title = property.title.toLowerCase();
-    const description = (property.description ?? "").toLowerCase();
-    const location = (property.location ?? "").toLowerCase();
-    const cadastralCode = (property.cadastral_code ?? "").toLowerCase();
-    if (
-      locationQuery &&
-      !title.includes(locationQuery) &&
-      !location.includes(locationQuery)
-    ) {
-      return false;
-    }
-    if (
-      keywordQuery &&
-      !title.includes(keywordQuery) &&
-      !description.includes(keywordQuery) &&
-      !location.includes(keywordQuery) &&
-      !cadastralCode.includes(keywordQuery)
-    ) {
-      return false;
-    }
-    if (currentMode === "sale" ? !property.is_for_sale : property.is_for_sale) {
-      return false;
-    }
-
-    const price = Number(
-      currentMode === "sale" ? property.sale_price : property.price_per_night,
-    );
-    if (
-      currentFilters.priceMin !== "" &&
-      (!Number.isFinite(price) || price < currentFilters.priceMin)
-    ) {
-      return false;
-    }
-    if (
-      currentFilters.priceMax !== "" &&
-      (!Number.isFinite(price) || price > currentFilters.priceMax)
-    ) {
-      return false;
-    }
-    if (
-      currentFilters.rooms !== null &&
-      (property.rooms ?? 0) < currentFilters.rooms
-    ) {
-      return false;
-    }
-    if (
-      currentFilters.bathrooms !== null &&
-      (property.bathrooms ?? 0) < currentFilters.bathrooms
-    ) {
-      return false;
-    }
-    if (search.guests !== "" && (property.capacity ?? 0) < search.guests) {
-      return false;
-    }
-    if (
-      currentFilters.areaMin !== "" &&
-      (property.area_sqm ?? 0) < currentFilters.areaMin
-    ) {
-      return false;
-    }
-    if (
-      currentFilters.areaMax !== "" &&
-      (property.area_sqm ?? Number.POSITIVE_INFINITY) > currentFilters.areaMax
-    ) {
-      return false;
-    }
-    if (
-      currentFilters.types.length > 0 &&
-      !currentFilters.types.includes(property.type)
-    ) {
-      return false;
-    }
-
-    const amenities = Array.isArray(property.amenities)
-      ? property.amenities.filter(
-          (amenity): amenity is string => typeof amenity === "string",
-        )
-      : [];
-    if (
-      currentFilters.amenities.some((amenity) => !amenities.includes(amenity))
-    ) {
-      return false;
-    }
-    if (currentFilters.verifiedOnly && property.ownership_verified !== true) {
-      return false;
-    }
-    return true;
-  });
 }
 
 // Owns the search dropdown state (and the zone list only it renders), so
@@ -324,6 +260,7 @@ function SearchHero({
             onActiveDropdownChange={setActiveDropdown}
             zones={zones}
             advancedFilters={advancedFilters}
+            sale={mode === "sale"}
           />
 
           {/* Permanently mounted (visibility toggled via CSS) so the portal
@@ -361,7 +298,10 @@ function SearchHero({
 }
 
 export default function SearchPageClient({
-  initialProperties,
+  properties,
+  services,
+  blog,
+  partial,
   statusCards,
   initialLocation = "",
   initialCheckIn = "",
@@ -372,6 +312,8 @@ export default function SearchPageClient({
   initialFilters = DEFAULT_FILTERS,
 }: Props) {
   const t = useTranslations("SearchPage");
+  const tZones = useTranslations("Zones");
+  // The form's state. Results come from the server for whatever the URL says.
   const [filters, setFilters] = useState<Filters>(initialFilters);
   const [searchState, setSearchState] = useState<SearchState>({
     location: initialLocation,
@@ -381,25 +323,13 @@ export default function SearchPageClient({
     keyword: initialKeyword,
   });
   const [mode, setMode] = useState<"rent" | "sale">(initialMode);
-  const [page, setPage] = useState(1);
   const [activeTab, setActiveTab] = useState<ActiveTab>("all");
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   const [mobileFilterDraft, setMobileFilterDraft] = useState<Filters | null>(
     null,
   );
+  const [isPending, startTransition] = useTransition();
 
-  // Property-only path state (used when no keyword)
-  const [properties, setProperties] =
-    useState<SearchListing[]>(initialProperties);
-  const [totalCount, setTotalCount] = useState(initialProperties.length);
-
-  // Keyword path state — three buckets returned by global_search
-  const [kwProperties, setKwProperties] = useState<SearchListing[]>([]);
-  const [kwServices, setKwServices] = useState<ServiceRow[]>([]);
-  const [kwBlog, setKwBlog] = useState<BlogRow[]>([]);
-
-  const [loading, setLoading] = useState(false);
-  const isInitialMount = useRef(true);
   const isFirstUrlSync = useRef(true);
   const hasObservedUrl = useRef(false);
   const skipNextUrlWrite = useRef(false);
@@ -408,7 +338,8 @@ export default function SearchPageClient({
   const urlSearchParams = useSearchParams();
   const urlQuery = urlSearchParams.toString();
 
-  const hasKeyword = searchState.keyword.trim().length > 0;
+  // Headings follow the results on screen, not what is still being typed.
+  const hasKeyword = initialKeyword.length > 0;
 
   const searchBoxAdvancedFilters = useMemo<RentAdvancedFilters>(
     () =>
@@ -424,135 +355,6 @@ export default function SearchPageClient({
       }),
     [filters, searchState.guests],
   );
-
-  const runSearch = useCallback(
-    async (
-      search: SearchState,
-      currentFilters: Filters,
-      currentMode: "rent" | "sale",
-      currentPage: number,
-    ) => {
-      setLoading(true);
-      try {
-        const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
-        const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
-        const keyword = search.keyword.trim();
-
-        const body: Record<string, unknown> = {
-          page: currentPage,
-          per_page: ITEMS_PER_PAGE,
-        };
-
-        if (keyword) body.q = keyword;
-        if (search.location) body.query = search.location;
-        if (search.checkIn) body.check_in = search.checkIn;
-        if (search.checkOut) body.check_out = search.checkOut;
-        if (search.guests) body.capacity = search.guests;
-
-        // A keyword searches every category, sale listings included; the
-        // rent/sale split only scopes the plain property list.
-        if (!keyword) body.is_for_sale = currentMode === "sale";
-
-        if (currentFilters.priceMin !== "")
-          body.price_min = currentFilters.priceMin;
-        if (currentFilters.priceMax !== "")
-          body.price_max = currentFilters.priceMax;
-        if (currentFilters.rooms !== null) body.rooms = currentFilters.rooms;
-        if (currentFilters.bathrooms !== null)
-          body.bathrooms = currentFilters.bathrooms;
-        if (currentFilters.types.length === 1)
-          body.property_type = currentFilters.types[0];
-        if (currentFilters.types.length > 1)
-          body.property_types = currentFilters.types;
-        if (currentFilters.areaMin !== "")
-          body.area_min = currentFilters.areaMin;
-        if (currentFilters.areaMax !== "")
-          body.area_max = currentFilters.areaMax;
-        if (currentFilters.amenities.length > 0)
-          body.amenities = currentFilters.amenities;
-        if (currentFilters.verifiedOnly) body.verified_only = true;
-
-        const response = await fetch(`${supabaseUrl}/functions/v1/search`, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${anonKey}`,
-            apikey: anonKey,
-          },
-          body: JSON.stringify(body),
-        });
-
-        if (!response.ok) throw new Error("Search request failed");
-        const result = await response.json();
-
-        if (keyword) {
-          // Bucketed response from global_search RPC
-          const data = result.data as {
-            properties?: SearchListing[];
-            services?: ServiceRow[];
-            blog?: BlogRow[];
-          };
-          // global_search ranks by text similarity only; paid tiers get the
-          // promised priority placement within those results.
-          setKwProperties(sortByPromotion(data?.properties ?? []));
-          setKwServices(sortByPromotion(data?.services ?? []));
-          setKwBlog(data?.blog ?? []);
-          setProperties([]);
-          setTotalCount(0);
-        } else {
-          let data: SearchListing[] = result.data || [];
-          if (currentFilters.types.length > 1) {
-            data = data.filter((p) => currentFilters.types.includes(p.type));
-          }
-          setProperties(data);
-          setTotalCount(result.total ?? data.length);
-          setKwProperties([]);
-          setKwServices([]);
-          setKwBlog([]);
-        }
-      } catch {
-        // Fallback: client-side filter the initial property data so the page
-        // never appears empty if the edge function is unreachable.
-        const filtered = filterPropertiesLocally(
-          initialProperties,
-          search,
-          currentFilters,
-          currentMode,
-        );
-        if (search.keyword.trim()) {
-          setKwProperties(sortByPromotion(filtered));
-          setKwServices([]);
-          setKwBlog([]);
-          setProperties([]);
-          setTotalCount(0);
-        } else {
-          setProperties(filtered);
-          setTotalCount(filtered.length);
-        }
-      } finally {
-        setLoading(false);
-      }
-    },
-    [initialProperties],
-  );
-
-  useEffect(() => {
-    if (isInitialMount.current) {
-      isInitialMount.current = false;
-      // page.tsx already applies location/guests/price/rooms/bathrooms/area/
-      // types/amenities/verifiedOnly to initialProperties server-side, so
-      // re-running the search for those on mount would just duplicate the
-      // request. Only keyword (switches to the bucketed global_search across
-      // properties+services+blog) and check-in/check-out (availability via
-      // calendar_blocks) aren't computed server-side and still need a fetch.
-      const needFetch =
-        !!searchState.keyword ||
-        !!searchState.checkIn ||
-        !!searchState.checkOut;
-      if (!needFetch) return;
-    }
-    runSearch(searchState, filters, mode, page);
-  }, [filters, mode, page, runSearch, searchState]);
 
   useEffect(() => {
     if (isFirstUrlSync.current) {
@@ -570,10 +372,20 @@ export default function SearchPageClient({
       },
       mode,
     );
+    // The helper clamps prices to the nightly 0–1000 range; write them as
+    // typed, or a sale price is cut off.
+    params.delete("price_min");
+    params.delete("price_max");
+    if (filters.priceMin !== "")
+      params.set("price_min", String(filters.priceMin));
+    if (filters.priceMax !== "")
+      params.set("price_max", String(filters.priceMax));
     if (filters.areaMin !== "") params.set("area_min", String(filters.areaMin));
     if (filters.areaMax !== "") params.set("area_max", String(filters.areaMax));
     lastWrittenQuery.current = params.toString();
-    router.replace(`/search?${params.toString()}`, { scroll: false });
+    startTransition(() =>
+      router.replace(`/search?${params.toString()}`, { scroll: false }),
+    );
   }, [searchState, mode, filters, router, searchBoxAdvancedFilters]);
 
   useEffect(() => {
@@ -606,8 +418,8 @@ export default function SearchPageClient({
       keyword: parsed.values.keyword,
     });
     setFilters({
-      priceMin: advanced.priceMin === RENT_PRICE_MIN ? "" : advanced.priceMin,
-      priceMax: advanced.priceMax === RENT_PRICE_MAX ? "" : advanced.priceMax,
+      priceMin: parseOptionalNumber("price_min"),
+      priceMax: parseOptionalNumber("price_max"),
       rooms: advanced.bedrooms,
       bathrooms: advanced.bathrooms,
       areaMin: parseOptionalNumber("area_min"),
@@ -616,61 +428,107 @@ export default function SearchPageClient({
       amenities: advanced.amenities,
       verifiedOnly: advanced.verifiedOnly,
     });
-    setPage(1);
     setActiveTab("all");
   }, [urlQuery]);
 
-  const handleSearch = useCallback((sf: SearchFilters) => {
-    const adv = sf.advancedFilters;
-    setFilters((prev) => ({
-      ...prev,
-      priceMin: adv.priceMin === RENT_PRICE_MIN ? "" : adv.priceMin,
-      priceMax: adv.priceMax === RENT_PRICE_MAX ? "" : adv.priceMax,
-      rooms: adv.bedrooms,
-      bathrooms: adv.bathrooms,
-      types: adv.types,
-      amenities: adv.amenities,
-      verifiedOnly: adv.verifiedOnly,
-    }));
-    setSearchState({
-      location: sf.location,
-      checkIn: sf.checkIn,
-      checkOut: sf.checkOut,
-      guests: sf.guests,
-      keyword: sf.keyword,
-    });
-    setPage(1);
-    setActiveTab("all");
-  }, []);
+  const handleSearch = useCallback(
+    (sf: SearchFilters) => {
+      const adv = sf.advancedFilters;
+      // The box shows prices clamped to the nightly range. One it did not
+      // change keeps what the sidebar holds (a sale price, or over 1000).
+      const price = (
+        next: number,
+        shown: number,
+        previous: number | "",
+        none: number,
+      ) => (next === shown ? previous : next === none ? "" : next);
+      setFilters((prev) => ({
+        ...prev,
+        priceMin: price(
+          adv.priceMin,
+          searchBoxAdvancedFilters.priceMin,
+          prev.priceMin,
+          RENT_PRICE_MIN,
+        ),
+        priceMax: price(
+          adv.priceMax,
+          searchBoxAdvancedFilters.priceMax,
+          prev.priceMax,
+          RENT_PRICE_MAX,
+        ),
+        rooms: adv.bedrooms,
+        bathrooms: adv.bathrooms,
+        types: adv.types,
+        amenities: adv.amenities,
+        verifiedOnly: adv.verifiedOnly,
+      }));
+      setSearchState({
+        location: sf.location,
+        checkIn: sf.checkIn,
+        checkOut: sf.checkOut,
+        guests: sf.guests,
+        keyword: sf.keyword.trim(),
+      });
+      setActiveTab("all");
+    },
+    [searchBoxAdvancedFilters],
+  );
 
   const handleModeChange = useCallback((newMode: "rent" | "sale") => {
     setMode(newMode);
-    setPage(1);
+    // A price per night means nothing as a sale price, and the other way round.
+    setFilters((prev) => ({ ...prev, priceMin: "", priceMax: "" }));
   }, []);
 
-  const totalPages = Math.ceil(totalCount / ITEMS_PER_PAGE);
+  const hasActiveFilters =
+    searchState.location !== "" ||
+    searchState.checkIn !== "" ||
+    searchState.guests !== "" ||
+    filters.priceMin !== "" ||
+    filters.priceMax !== "" ||
+    filters.rooms !== null ||
+    filters.bathrooms !== null ||
+    filters.areaMin !== "" ||
+    filters.areaMax !== "" ||
+    filters.types.length > 0 ||
+    filters.amenities.length > 0 ||
+    filters.verifiedOnly;
+  const resetAll = () => {
+    setFilters(DEFAULT_FILTERS);
+    setSearchState((prev) => ({
+      ...prev,
+      location: "",
+      checkIn: "",
+      checkOut: "",
+      guests: "",
+    }));
+  };
+
+  const zone = FALLBACK_ZONES.find((z) => z.name_ka === initialLocation);
+  const locationLabel = zone ? tZones(`${zone.slug}.name`) : initialLocation;
+  const totalCount = properties.length;
 
   const kwPropertyGroups = useMemo(
-    () => splitProperties(kwProperties),
-    [kwProperties],
+    () => splitProperties(properties),
+    [properties],
   );
   const kwServiceGroups = useMemo(
-    () => splitServices(kwServices),
-    [kwServices],
+    () => splitServices(services),
+    [services],
   );
 
   const tabCounts = useMemo(() => {
     const counts = {
-      all: kwProperties.length + kwServices.length + kwBlog.length,
-      blog: kwBlog.length,
+      all: properties.length + services.length + blog.length,
+      blog: blog.length,
     } as Record<ActiveTab, number>;
     for (const tab of PROPERTY_TABS) counts[tab] = kwPropertyGroups[tab].length;
     for (const tab of SERVICE_TABS) counts[tab] = kwServiceGroups[tab].length;
     return counts;
   }, [
-    kwProperties.length,
-    kwServices.length,
-    kwBlog.length,
+    properties.length,
+    services.length,
+    blog.length,
     kwPropertyGroups,
     kwServiceGroups,
   ]);
@@ -687,7 +545,7 @@ export default function SearchPageClient({
     services: t("tabServices"),
     blog: t("tabBlog"),
   };
-  // Only categories that have a hit get a tab. A refetch (e.g. a mode switch)
+  // Only categories that have a hit get a tab. New results (e.g. a mode switch)
   // can empty the selected one; fall back to "all" rather than an empty grid.
   const visibleTabs = (
     ["all", ...PROPERTY_TABS, ...SERVICE_TABS, "blog"] as const
@@ -727,7 +585,11 @@ export default function SearchPageClient({
                 <h2 className="mb-4 text-[10px] font-bold uppercase tracking-[1px] text-[#94A3B8]">
                   {t("filters")}
                 </h2>
-                <FilterPanel filters={filters} onFilterChange={setFilters} />
+                <FilterPanel
+                  filters={filters}
+                  onFilterChange={setFilters}
+                  hideAmenities={mode === "sale"}
+                />
               </div>
             </aside>
           )}
@@ -762,7 +624,7 @@ export default function SearchPageClient({
             {hasKeyword ? (
               <div className="mb-6">
                 <h1 className="text-[26px] font-black leading-[32px] text-[#1E293B]">
-                  {t("resultsFor", { keyword: searchState.keyword })}
+                  {t("resultsFor", { keyword: initialKeyword })}
                 </h1>
                 <p className="mt-1 text-[13px] font-medium leading-[20px] text-[#64748B]">
                   {t("foundAcrossSections", { count: tabCounts.all })}
@@ -772,12 +634,12 @@ export default function SearchPageClient({
               <div className="mb-6 hidden items-center justify-between lg:flex">
                 <div>
                   <h1 className="text-[26px] font-black leading-[32px] text-[#1E293B]">
-                    {mode === "sale"
+                    {initialMode === "sale"
                       ? t("foundObjects", { count: totalCount })
-                      : searchState.location
+                      : initialLocation
                         ? t("foundOffersAt", {
                             count: totalCount,
-                            location: searchState.location,
+                            location: locationLabel,
                           })
                         : t("foundOffers", { count: totalCount })}
                   </h1>
@@ -822,16 +684,26 @@ export default function SearchPageClient({
               </div>
             )}
 
-            {loading && <SkierLoader variant="inline" />}
+            {isPending && <SkierLoader variant="inline" />}
 
             {/* Empty state */}
-            {!loading && hasKeyword && tabCounts.all === 0 && <EmptyState />}
-            {!loading && !hasKeyword && properties.length === 0 && (
-              <EmptyState />
+            {!isPending &&
+              (hasKeyword ? tabCounts.all === 0 : totalCount === 0) && (
+                <EmptyState
+                  onReset={hasActiveFilters ? resetAll : undefined}
+                />
+              )}
+            {!isPending && partial && (
+              <p
+                data-testid="search-partial-matches"
+                className="mb-4 rounded-xl border border-[#FDE68A] bg-[#FFFBEB] px-4 py-3 text-[13px] font-medium text-[#92400E]"
+              >
+                {t("partialMatches")}
+              </p>
             )}
 
             {/* Property-only path (no keyword) */}
-            {!loading && !hasKeyword && properties.length > 0 && (
+            {!isPending && !hasKeyword && totalCount > 0 && (
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:gap-6 xl:grid-cols-3">
                 <BannerSlot
                   placement="listing_top"
@@ -840,7 +712,7 @@ export default function SearchPageClient({
                 />
                 {interleaveSponsored(
                   properties.map((p, i) => (
-                    <ScrollReveal key={p.id} delay={i * 0.05}>
+                    <ScrollReveal key={p.id} delay={Math.min(i, 8) * 0.05}>
                       <PropertyCard
                         id={p.id}
                         createdAt={p.created_at}
@@ -876,48 +748,15 @@ export default function SearchPageClient({
             )}
 
             {/* Keyword path: tab-specific rendering */}
-            {!loading && hasKeyword && tabCounts.all > 0 && (
+            {!isPending && hasKeyword && tabCounts.all > 0 && (
               <KeywordResults
                 activeTab={shownTab}
                 onTabChange={setActiveTab}
                 labels={tabLabels}
                 propertyGroups={kwPropertyGroups}
                 serviceGroups={kwServiceGroups}
-                blogArr={kwBlog}
+                blogArr={blog}
               />
-            )}
-
-            {/* Pagination (only property-only path) */}
-            {!hasKeyword && totalPages > 1 && (
-              <div className="mt-10 flex flex-wrap items-center justify-center gap-2">
-                <button
-                  disabled={page <= 1}
-                  onClick={() => setPage((p) => p - 1)}
-                  className="flex size-11 items-center justify-center rounded-full border border-[#E2E8F0] bg-white text-[14px] font-semibold text-[#334155] transition-colors hover:bg-[#F8FAFC] disabled:opacity-40 lg:size-10"
-                >
-                  &lsaquo;
-                </button>
-                {Array.from({ length: Math.min(totalPages, 7) }, (_, i) => (
-                  <button
-                    key={i + 1}
-                    onClick={() => setPage(i + 1)}
-                    className={`flex size-11 items-center justify-center rounded-full text-[14px] font-semibold transition-colors lg:size-10 ${
-                      page === i + 1
-                        ? "border border-[#3B82F6] bg-[#3B82F6] text-white"
-                        : "border border-[#E2E8F0] bg-white text-[#334155] hover:bg-[#F8FAFC]"
-                    }`}
-                  >
-                    {i + 1}
-                  </button>
-                ))}
-                <button
-                  disabled={page >= totalPages}
-                  onClick={() => setPage((p) => p + 1)}
-                  className="flex size-11 items-center justify-center rounded-full border border-[#E2E8F0] bg-white text-[14px] font-semibold text-[#334155] transition-colors hover:bg-[#F8FAFC] disabled:opacity-40 lg:size-10"
-                >
-                  &rsaquo;
-                </button>
-              </div>
             )}
           </div>
         </div>
@@ -967,6 +806,7 @@ export default function SearchPageClient({
               filters={mobileFilterDraft}
               onFilterChange={setMobileFilterDraft}
               variant="sheet"
+              hideAmenities={mode === "sale"}
             />
           )}
         </BottomSheet>
@@ -975,7 +815,7 @@ export default function SearchPageClient({
   );
 }
 
-function EmptyState() {
+function EmptyState({ onReset }: { onReset?: () => void }) {
   const t = useTranslations("SearchPage");
   return (
     <div className="flex flex-col items-center justify-center py-20 text-center">
@@ -985,6 +825,16 @@ function EmptyState() {
       <p className="mt-2 text-[13px] leading-[20px] text-[#64748B]">
         {t("emptyHint")}
       </p>
+      {onReset && (
+        <Button
+          variant="outline"
+          className="mt-4 min-h-11"
+          onClick={onReset}
+          data-testid="search-empty-reset"
+        >
+          {t("resetFilters")}
+        </Button>
+      )}
     </div>
   );
 }
@@ -1001,8 +851,8 @@ function KeywordResults({
   onTabChange: (t: ActiveTab) => void;
   labels: Record<ActiveTab, string>;
   propertyGroups: Record<PropertyTab, SearchListing[]>;
-  serviceGroups: Record<ServiceTab, ServiceRow[]>;
-  blogArr: BlogRow[];
+  serviceGroups: Record<ServiceTab, SearchService[]>;
+  blogArr: SearchBlogCard[];
 }) {
   if (isPropertyTab(activeTab)) {
     return <PropertiesGrid items={propertyGroups[activeTab]} />;
@@ -1095,7 +945,7 @@ function PropertiesGrid({ items }: { items: SearchListing[] }) {
   return (
     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:gap-6 xl:grid-cols-3">
       {items.map((p, i) => (
-        <ScrollReveal key={p.id} delay={i * 0.05}>
+        <ScrollReveal key={p.id} delay={Math.min(i, 8) * 0.05}>
           <PropertyCard
             id={p.id}
             createdAt={p.created_at}
@@ -1120,11 +970,11 @@ function PropertiesGrid({ items }: { items: SearchListing[] }) {
   );
 }
 
-function ServicesGrid({ items }: { items: ServiceRow[] }) {
+function ServicesGrid({ items }: { items: SearchService[] }) {
   return (
     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:gap-6 xl:grid-cols-3">
       {items.map((s, i) => (
-        <ScrollReveal key={s.id} delay={i * 0.05}>
+        <ScrollReveal key={s.id} delay={Math.min(i, 8) * 0.05}>
           <ServiceCard
             id={s.id}
             createdAt={s.created_at}
@@ -1165,11 +1015,11 @@ function ServicesGrid({ items }: { items: ServiceRow[] }) {
   );
 }
 
-function BlogGrid({ items }: { items: BlogRow[] }) {
+function BlogGrid({ items }: { items: SearchBlogCard[] }) {
   return (
     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:gap-6">
       {items.map((post, i) => (
-        <ScrollReveal key={post.id} delay={i * 0.05} className="h-full">
+        <ScrollReveal key={post.id} delay={Math.min(i, 8) * 0.05} className="h-full">
           <Link
             href={`/blog/${post.slug}`}
             data-blog-card

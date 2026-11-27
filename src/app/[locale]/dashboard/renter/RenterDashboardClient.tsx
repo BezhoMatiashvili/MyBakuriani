@@ -33,6 +33,10 @@ import VipInfoModal, {
   type VipInfoTier,
 } from "@/components/renter/VipInfoModal";
 import PackagePromotionPicker from "@/components/dashboard/PackagePromotionPicker";
+import DeleteListingDialog, {
+  DeleteListingButton,
+  type DeleteTarget,
+} from "@/components/dashboard/DeleteListingDialog";
 import ListingPromotionBadges from "@/components/dashboard/ListingPromotionBadges";
 import { OwnershipStatusChip } from "@/components/dashboard/OwnershipStatusChip";
 import { propertyViewUrl } from "@/lib/utils/listingUrls";
@@ -144,6 +148,7 @@ export default function RenterDashboardClient({
   const [matchesCount, setMatchesCount] = useState(initialSmartMatchCount);
 
   const [paymentModalOpen, setPaymentModalOpen] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<DeleteTarget | null>(null);
 
   // `?membership=1` (the support assistant's membership button, C43) opens
   // the payment window when its own button would be enabled; the renter
@@ -461,6 +466,13 @@ export default function RenterDashboardClient({
                   onOpenTier={(tier) =>
                     setPickerModal({ open: true, tier, listingId: property.id })
                   }
+                  onDelete={() =>
+                    setDeleteTarget({
+                      kind: "property",
+                      id: property.id,
+                      title: property.title,
+                    })
+                  }
                 />
               );
             })}
@@ -543,6 +555,18 @@ export default function RenterDashboardClient({
           setWalletBalance(data.walletBalance);
         }}
       />
+
+      <DeleteListingDialog
+        target={deleteTarget}
+        onClose={() => setDeleteTarget(null)}
+        onDeleted={(id) => {
+          setProperties((prev) => prev.filter((p) => p.id !== id));
+          void loadRenterOverview(supabase, userId).then((data) => {
+            setProperties(data.properties);
+            setStats(data.stats);
+          });
+        }}
+      />
     </div>
   );
 }
@@ -555,6 +579,7 @@ function PropertyRow({
   membershipPending,
   onMembership,
   onOpenTier,
+  onDelete,
 }: {
   property: Property;
   statusKey: string;
@@ -563,6 +588,7 @@ function PropertyRow({
   membershipPending: boolean;
   onMembership: () => void;
   onOpenTier: (tier: VipInfoTier) => void;
+  onDelete: () => void;
 }) {
   const t = useTranslations("RenterDashboard");
   const tShared = useTranslations("DashboardShared");
@@ -707,6 +733,7 @@ function PropertyRow({
               {tAnalytics("button")}
             </button>
           )}
+          <DeleteListingButton onClick={onDelete} />
         </div>
       </div>
 
@@ -714,7 +741,9 @@ function PropertyRow({
       <div
         data-testid="renter-mobile-actions"
         className={`mt-3 grid gap-2 border-t border-[#F1F5F9] pt-3 sm:hidden ${
-          isBlocked ? "grid-cols-2" : "grid-cols-4"
+          isBlocked
+            ? "grid-cols-[repeat(2,minmax(0,1fr))_auto]"
+            : "grid-cols-[repeat(4,minmax(0,1fr))_auto]"
         }`}
       >
         {!isBlocked && (
@@ -762,6 +791,7 @@ function PropertyRow({
             <span className="truncate">{tAnalytics("button")}</span>
           </button>
         )}
+        <DeleteListingButton onClick={onDelete} />
       </div>
 
       {analyticsOpen && (

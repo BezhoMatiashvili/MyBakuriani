@@ -40,6 +40,7 @@ type Vat = {
     month: string;
     received: number;
     refunds: number;
+    adjustments: number;
     owner_share: number;
     taxable: number;
   }[];
@@ -71,7 +72,7 @@ export default function VatPage() {
       <PageHeader
         title={t("vatPage.title")}
         subtitle={t("vatPage.subtitle", {
-          threshold: formatMoney(data?.threshold ?? 100000),
+          threshold: formatMoney(data?.threshold),
         })}
       />
       <Notice tone="warning">{t("disclaimers.vat")}</Notice>
@@ -159,7 +160,7 @@ export default function VatPage() {
             <DataTable
               rows={data.months}
               rowKey={(row) => row.month}
-              minWidth={600}
+              minWidth={720}
               totalsLabel={t("common.totals")}
               columns={[
                 {
@@ -181,6 +182,13 @@ export default function VatPage() {
                   align: "right",
                   className: "whitespace-nowrap",
                   render: (row) => formatMoney(row.refunds),
+                },
+                {
+                  key: "adjustments",
+                  header: t("columns.adjustments"),
+                  align: "right",
+                  className: "whitespace-nowrap",
+                  render: (row) => formatMoney(row.adjustments),
                 },
                 {
                   key: "owner",

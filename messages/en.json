@@ -37,9 +37,10 @@
     "lastUpdated": "Last updated: {date}",
     "neverUpdated": "No update date yet",
     "markUpdated": "Update the date",
-    "updatedAtHint": "The home page shows this card's last update date. It changes when you edit the card and save. If nothing changed but you checked the information, press “Update the date” and save.",
+    "updatedAtHint": "Visitors no longer see this date: the card shows when MTA's data was last checked.",
     "markedHint": "The date will update when you save",
-    "liftsAutoHint": "Filled in automatically: lifts with the status “Open” / all lifts. A lift set to “Open” or “Closed” gets that word as its text."
+    "liftsAutoHint": "The site's lift count and list come from MTA's data; visitors do not see the list typed here.",
+    "liveAutoHint": "The site shows the live reading; the value typed here appears only when live data is unavailable."
   },
   "AdminGuide": {
     "title": "Resort guide",
@@ -498,6 +499,7 @@
     "minimumPrice": "Minimum price",
     "maximumPrice": "Maximum price",
     "locationOptions": "Location options",
+    "anyLocation": "All locations",
     "zones": {
       "didveli": "Didveli / Crystal",
       "didveliDesc": "Close to slopes, with cable car view",
@@ -1433,6 +1435,8 @@
     "genericError": "Error"
   },
   "Shared": {
+    "foreignPhoneHint": "Foreign number? Start with +",
+    "foreignPhoneNoSms": "SMS is sent only to Georgian numbers",
     "listingId": "ID: {id}",
     "loading": "Loading",
     "stillLoading": "This is taking longer than usual.",
@@ -1463,7 +1467,7 @@
     "roadValue": "Clear",
     "cameras": "Cameras",
     "camerasValue": "2 locations",
-    "updatedAt": "Updated: {date}"
+    "updatedAt": "Checked: {date}"
   },
   "SalePropertyCard": {
     "forSale": "For sale",
@@ -1574,7 +1578,8 @@
     "active": "Active",
     "blocked": "Blocked",
     "pending": "Pending",
-    "verified": "Verified"
+    "verified": "Verified",
+    "draft": "Draft"
   },
   "SalePagination": {
     "prevPage": "Previous page",
@@ -1604,6 +1609,7 @@
     "foundAcrossSections": "Found {count, plural, one {# result} other {# results}} across all categories",
     "foundObjects": "{count, plural, one {Found # property} other {Found # properties}}",
     "foundOffersAt": "{count, plural, one {Found # offer} other {Found # offers}} in {location}",
+    "partialMatches": "No exact match. Showing the closest results.",
     "foundOffers": "{count, plural, one {Found # offer} other {Found # offers}}",
     "bestStaySubtitle": "The best places to stay for your getaway",
     "tabAll": "All",
@@ -1766,6 +1772,7 @@
     "constructionOld": "Older building",
     "renovationBlackFrame": "Black frame",
     "renovationWhiteFrame": "White/green frame",
+    "renovationRenovated": "Renovated",
     "renovationFurnished": "Renovated with furniture",
     "quickRoi": "Minimum ROI (%)",
     "quickArea": "Area (m²)",
@@ -2478,8 +2485,9 @@
     "listingNotFound": "Listing not found",
     "genericError": "Error. Please try again.",
     "cadastralAlreadyUsed": "This cadastral code is already in use",
-    "invalidPhone": "Enter a valid number (9 digits, starting with 5)",
-    "invalidContactPhone": "Enter a valid mobile or landline number (e.g. 599 12 34 56 or 032 2XX XX XX)",
+    "invalidPhone": "Enter a valid number: 9 digits starting with 5, or + and the country code",
+    "invalidContactPhone": "Enter a valid mobile or landline number (e.g. 599 12 34 56 or 032 2XX XX XX); a foreign one starts with + and the country code",
+    "invalidGePhone": "Enter a valid Georgian mobile number (9 digits, starting with 5)",
     "invalidPersonalId": "Personal ID must be 11 digits",
     "save": "Save",
     "publishListing": "Publish listing",
@@ -3686,7 +3694,7 @@
     "no": "No",
     "required": "Required",
     "genericRetry": "Error. Please try again.",
-    "invalidPhone": "Enter a valid number (9 digits, starting with 5)",
+    "invalidPhone": "Enter a valid number: 9 digits starting with 5, or + and the country code",
     "purchaseTerms": {
       "hours": "{hours} hours",
       "extendsSameTier": "Starts immediately after payment. If the same status is already active, the new time is added to what is left.",
@@ -4247,7 +4255,7 @@
     "namePlaceholder": "Giorgi Makharauli",
     "whatsappLabel": "WHATSAPP number",
     "saving": "Saving...",
-    "phoneError": "Please enter a valid number (+995 5XX XX XX XX)",
+    "phoneError": "Please enter a valid number (+995 5XX XX XX XX, or + and the country code)",
     "success": "Profile updated successfully",
     "error": "Failed to update profile. Please try again."
   },
@@ -4666,7 +4674,8 @@
     "preview": "Preview",
     "previewEmpty": "Add a title and upload media to see the preview.",
     "previewDesktop": "Desktop",
-    "previewMobile": "Mobile"
+    "previewMobile": "Mobile",
+    "showingOf": "Showing {shown} of {total}"
   },
   "AdminSignupLinks": {
     "title": "Sign-up links",
@@ -4748,11 +4757,11 @@
       "usedCostHint": "FIFO: packages in purchase order",
       "unpricedHint": "{units} units not covered by a package",
       "revenue": "Revenue from SMS",
-      "cashHint": "Package sales: {amount} ({credits} credits)",
+      "cashHint": "Packages paid from wallets: {amount} ({credits} credits)",
       "profit": "SMS profit",
       "profitHint": "Profit = revenue − cost",
-      "messages": "Messages sent",
-      "cashSales": "SMS package sales (cash)",
+      "messages": "Messages (every status)",
+      "cashSales": "SMS packages paid from wallets",
       "unpriced": "Units not covered by a package",
       "revenueHint": "Revenue = every SMS that used an owner's credit × the average sale price of one credit; system SMS (OTP, notifications) earn nothing."
     },
@@ -4784,9 +4793,9 @@
     },
     "types": {
       "title": "SMS by type",
-      "hint": "For each type: sent, cost, revenue, profit. Click a type to see what it contains.",
+      "hint": "For each type: messages (every status), cost, revenue, profit. Click a type to see what it contains.",
       "type": "SMS type",
-      "messages": "Sent",
+      "messages": "Messages",
       "units": "Units",
       "statuses": "Sent / deliv. / failed",
       "cost": "Cost",
@@ -4899,7 +4908,8 @@
     "review": "Review",
     "funnelViews": "Views",
     "funnelSearches": "Searches",
-    "funnelRequests": "Requests"
+    "funnelRequests": "Requests",
+    "alertLoadFailed": "Could not count the verifications waiting over 24 hours"
   },
   "AdminListings": {
     "title": "Listing management",
@@ -4982,7 +4992,7 @@
     "positionLabel": "Position: {position}",
     "views": "Views",
     "clicks": "Clicks",
-    "ctr": "CTR %",
+    "ctr": "Clicks / views %",
     "daysLeft": "Remaining",
     "daysUnit": "{count} days",
     "modalTitle": "Add ad",
@@ -5263,7 +5273,8 @@
         "ok": "On track",
         "warning": "Approaching the threshold",
         "exceeded": "Threshold exceeded"
-      }
+      },
+      "externalRefunds": "{count, plural, one {# payment was} other {# payments were}} refunded in the Keepz portal; this is not subtracted from income or tax automatically — check."
     },
     "revenue": {
       "title": "Revenue journal",
@@ -5717,7 +5728,8 @@
       "label": "Export",
       "csv": "CSV",
       "xlsx": "Excel",
-      "pdf": "PDF"
+      "pdf": "PDF",
+      "positiveOnly": "The outstanding total counts positive balances only."
     },
     "disclaimers": {
       "journal": "Money that belongs to a third party (an owner) is not counted as MyBakuriani's taxable income; the final classification follows the contract and accounting rules.",
@@ -6117,7 +6129,8 @@
       "invalid": "Choose a valid period: at most 366 days, no future dates.",
       "compare": "Compare with previous period",
       "range": "{from} — {to}",
-      "compareRange": "Previous period: {from} — {to}"
+      "compareRange": "Previous period: {from} — {to}",
+      "partialToday": "today is not over yet"
     },
     "granularity": {
       "label": "Group by",
@@ -6290,7 +6303,8 @@
       "lastSeen": "Last activity",
       "window": "Active in the last {minutes} minutes (visitors who accepted analytics cookies).",
       "updated": "Updated {time}",
-      "none": "No active visitors on the site right now."
+      "none": "No active visitors on the site right now.",
+      "stale": "Could not refresh — showing data from {time}"
     },
     "export": {
       "button": "Export",
@@ -7230,10 +7244,10 @@
     "bookings": "Bookings",
     "notes": "Notes",
     "notesPlaceholder": "Add admin note...",
-    "tabProperties": "Properties",
+    "tabProperties": "Listings",
     "tabBookings": "Bookings",
     "tabTransactions": "Transactions",
-    "noProperties": "No properties found",
+    "noProperties": "No listings found",
     "noBookings": "No bookings found",
     "noTransactions": "No transactions found"
   },
@@ -7850,7 +7864,7 @@
       "title": "Bakuriani Weather & Ski Lift Status — MyBakuriani",
       "description": "Weather in Bakuriani and the forecast, ski lift status with its update date, apartments.",
       "h1": "Bakuriani weather and ski lift status",
-      "lead": "Lift status is updated by hand, so its date is shown."
+      "lead": "Lift status updates automatically from Mountain Trails Agency (MTA) data."
     },
     "road": {
       "title": "Tbilisi to Bakuriani: Road, Time & Distance — MyBakuriani",
@@ -8211,6 +8225,26 @@
       "findPlaceExample2": "New Year, 4 guests, up to 200 ₾ a night",
       "register": "Press \"Register\", enter your e-mail and a password (at least 12 characters), or continue with Google. When you register with e-mail, we send you a confirmation link.",
       "forgotPassword": "On the sign-in page press the forgot-password link, enter your e-mail and we'll send you a link to set a new password. If it doesn't arrive, check the spam folder."
+    }
+  },
+  "DeleteListing": {
+    "button": "Delete listing",
+    "title": "Delete listing",
+    "irreversible": "This can't be undone. The listing and its files are removed for good.",
+    "checking": "Checking what would be removed…",
+    "checkFailed": "Couldn't check this listing.",
+    "retry": "Try again",
+    "confirm": "Delete permanently",
+    "cancel": "Cancel",
+    "done": "Listing deleted",
+    "failed": "Couldn't delete the listing. Please try again.",
+    "warnings": {
+      "upcomingBookings": "Current or upcoming bookings that will be deleted: {count}",
+      "bookingHistory": "All calendar bookings of this listing ({count}) and guest SMS reminders will be deleted.",
+      "openCallOuts": "Open cleaner call-outs ({count}) stay with the cleaner, without the apartment details.",
+      "openServiceCallOuts": "Open call-outs for this service ({count}) stay in force. Deleting the listing does not cancel them.",
+      "jobApplications": "Job applications and CVs that will be deleted: {count}",
+      "promotion": "The active VIP or discount is lost. The money is not refunded."
     }
   }
 }

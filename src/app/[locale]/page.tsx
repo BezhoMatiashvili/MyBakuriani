@@ -149,6 +149,7 @@ async function fetchLandingProps(zonesPromise: Promise<Zone[]>) {
         .eq("is_for_sale", false)
         .order("is_super_vip", { ascending: false })
         .order("is_vip", { ascending: false })
+        .order("created_at", { ascending: false })
         .limit(4),
       supabase
         .from("public_properties")
@@ -156,6 +157,7 @@ async function fetchLandingProps(zonesPromise: Promise<Zone[]>) {
         .eq("is_for_sale", true)
         .order("is_super_vip", { ascending: false })
         .order("is_vip", { ascending: false })
+        .order("created_at", { ascending: false })
         .limit(4),
       supabase
         .from("public_properties")
@@ -170,7 +172,7 @@ async function fetchLandingProps(zonesPromise: Promise<Zone[]>) {
         )
         .order("is_super_vip", { ascending: false })
         .order("is_vip", { ascending: false })
-        .order("price_per_night", { ascending: true, nullsFirst: false })
+        .order("created_at", { ascending: false })
         .limit(12),
       fetchLandingServices(supabase),
     ]),

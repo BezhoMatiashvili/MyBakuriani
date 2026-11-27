@@ -14,16 +14,26 @@ import ScrollReveal from "@/components/shared/ScrollReveal";
 import BannerSlot from "@/components/banners/BannerSlot";
 import { interleaveSponsored } from "@/lib/ad-rotation";
 import { ResponsiveFilterSheet } from "@/components/shared/ResponsiveFilterSheet";
+import { keywordFilter } from "@/lib/search/keyword";
 
-// `value` is matched against DB `position` values and must stay Georgian.
+// The form takes any text as the position, so a chip matches a position holding
+// its Georgian stem; "other" is a position holding none of them.
 const POSITIONS = [
   { value: "all", key: "all" },
-  { value: "დამლაგებელი", key: "cleaner" },
-  { value: "მიმტანი", key: "waiter" },
-  { value: "ბარმენი", key: "bartender" },
-  { value: "ადმინისტრატორი", key: "administrator" },
-  { value: "სხვა", key: "other" },
+  { value: "დამლაგებ", key: "cleaner" },
+  { value: "მიმტან", key: "waiter" },
+  { value: "ბარმენ", key: "bartender" },
+  { value: "ადმინისტრატორ", key: "administrator" },
+  { value: "other", key: "other" },
 ] as const;
+
+function matchesPosition(position: string | null, value: string): boolean {
+  const text = (position ?? "").toLowerCase();
+  if (value !== "other") return text.includes(value);
+  return !POSITIONS.some(
+    (p) => p.value !== "all" && p.value !== "other" && text.includes(p.value),
+  );
+}
 
 const SCHEDULES = ["all", "fulltime", "parttime", "seasonal", "other"] as const;
 
@@ -72,9 +82,10 @@ export default function EmploymentPageClient({ services, cvCounts }: Props) {
   const [currentPage, setCurrentPage] = useState(1);
 
   const filtered = useMemo(() => {
+    const matches = keywordFilter(searchQuery);
     return services.filter((s) => {
       if (activePosition !== "all") {
-        if ((s.position ?? "") !== activePosition) return false;
+        if (!matchesPosition(s.position, activePosition)) return false;
       }
       if (activeSchedule !== "all") {
         const chip = scheduleChipId(
@@ -83,12 +94,13 @@ export default function EmploymentPageClient({ services, cvCounts }: Props) {
         );
         if (chip !== activeSchedule) return false;
       }
-      if (
-        searchQuery &&
-        !s.title.toLowerCase().includes(searchQuery.toLowerCase())
-      )
-        return false;
-      return true;
+      return matches({
+        kind: "service",
+        type: "employment",
+        title: [s.title, s.position].join(" "),
+        location: s.location,
+        body: [s.description, s.employment_type].join(" "),
+      });
     });
   }, [services, activePosition, activeSchedule, searchQuery]);
 

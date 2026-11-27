@@ -183,7 +183,12 @@ export default function SalesGridClient({
       });
     }
     if (initialRenovation) {
-      list = list.filter((p) => p.renovation_status === initialRenovation);
+      // One chip covers white and green frames.
+      const codes =
+        initialRenovation === "white_frame"
+          ? ["white_frame", "green_frame"]
+          : [initialRenovation];
+      list = list.filter((p) => codes.includes(p.renovation_status ?? ""));
     }
     // Same fields the rental keyword matches on /search, plus the listing ID
     // (an exact ID never gets here: the page redirects to the listing, C61).

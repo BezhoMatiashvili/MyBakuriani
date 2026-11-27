@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import Modal from "@/components/shared/Modal";
 import DateField from "@/components/shared/DateField";
 import {
+  MAX_EXPORT_ROWS,
   EXPENSE_CATEGORIES,
   PAYMENT_METHODS,
   recordCode,
@@ -68,6 +69,8 @@ type ListPage = {
   page: number;
   pageSize: number;
   totals: { amount: number; vat: number };
+  /** The totals stop at the row limit. */
+  truncated?: boolean;
 };
 
 function ExpenseModal({
@@ -330,6 +333,11 @@ export default function ExpensesPage() {
         <EmptyState>{t("common.empty")}</EmptyState>
       ) : (
         <>
+          {data.truncated ? (
+            <Notice tone="warning">
+              {t("export.truncated", { count: MAX_EXPORT_ROWS })}
+            </Notice>
+          ) : null}
           <DataTable
             rows={data.rows}
             rowKey={(row) => row.id}

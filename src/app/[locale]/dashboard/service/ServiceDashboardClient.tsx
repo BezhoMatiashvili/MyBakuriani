@@ -13,7 +13,6 @@ import {
   Phone,
   Plus,
   Sparkles,
-  Trash2,
   Wallet,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
@@ -21,6 +20,10 @@ import { useRealtimeSubscription } from "@/lib/hooks/useRealtime";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatPrice, formatNumber } from "@/lib/utils/format";
 import ListingActions from "@/components/dashboard/ListingActions";
+import DeleteListingDialog, {
+  DeleteListingButton,
+  type DeleteTarget,
+} from "@/components/dashboard/DeleteListingDialog";
 import { serviceViewUrl, serviceEditUrl } from "@/lib/utils/listingUrls";
 import PackagePromotionPicker from "@/components/dashboard/PackagePromotionPicker";
 import ListingPromotionBadges from "@/components/dashboard/ListingPromotionBadges";
@@ -93,12 +96,7 @@ export default function ServiceDashboardClient({
     { enabled: true, channelName: "service-dashboard-rt" },
   );
 
-  async function removeService(id: string) {
-    await supabase.from("services").update({ status: "blocked" }).eq("id", id);
-    setServices((prev) =>
-      prev.map((s) => (s.id === id ? { ...s, status: "blocked" } : s)),
-    );
-  }
+  const [deleteTarget, setDeleteTarget] = useState<DeleteTarget | null>(null);
 
   return (
     <div className="space-y-6">
@@ -316,13 +314,15 @@ export default function ServiceDashboardClient({
                   hideDiscount={category === "employment"}
                   className="border-t border-[#F1F5F9] pt-4"
                 >
-                  <button
-                    type="button"
-                    onClick={() => removeService(s.id)}
-                    className="rounded-lg p-2 text-[#94A3B8] transition-colors hover:bg-[#FEE2E2] hover:text-[#DC2626]"
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </button>
+                  <DeleteListingButton
+                    onClick={() =>
+                      setDeleteTarget({
+                        kind: "service",
+                        id: s.id,
+                        title: s.title,
+                      })
+                    }
+                  />
                 </ListingActions>
               </li>
             ))}
@@ -356,6 +356,15 @@ export default function ServiceDashboardClient({
         onPurchased={() =>
           loadServiceData(supabase, userId, category).then(applyData)
         }
+      />
+
+      <DeleteListingDialog
+        target={deleteTarget}
+        onClose={() => setDeleteTarget(null)}
+        onDeleted={(id) => {
+          setServices((prev) => prev.filter((s) => s.id !== id));
+          void loadServiceData(supabase, userId, category).then(applyData);
+        }}
       />
     </div>
   );

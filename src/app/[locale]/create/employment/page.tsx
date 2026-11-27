@@ -17,9 +17,10 @@ import { createClient } from "@/lib/supabase/client";
 import { formatSupabaseError } from "@/lib/utils/formatSupabaseError";
 import { cn } from "@/lib/utils";
 import {
-  isValidGeContactPhone,
-  isValidGePhone,
+  isValidContactPhone,
+  isValidPhone,
   sanitizeGePhone,
+  toStoredPhone,
 } from "@/lib/utils/number";
 import {
   contentChangeErrorKey,
@@ -268,7 +269,7 @@ function CreateEmploymentPageInner() {
     location.trim().length > 0,
     position.trim().length > 0,
     workDescription.trim().length > 0,
-    isValidGeContactPhone(phone),
+    isValidContactPhone(phone),
   ];
   const requiredFilled = requiredFlags.filter(Boolean).length;
   const progressPercent = Math.max(
@@ -312,9 +313,9 @@ function CreateEmploymentPageInner() {
       errs.push({ key: "workDescription", message: t("enterJobDescription") });
     if (!phone.trim())
       errs.push({ key: "phone", message: tShared("enterPhone") });
-    else if (!isValidGeContactPhone(phone))
+    else if (!isValidContactPhone(phone))
       errs.push({ key: "phone", message: tShared("invalidContactPhone") });
-    if (whatsapp && !isValidGePhone(whatsapp))
+    if (whatsapp && !isValidPhone(whatsapp))
       errs.push({ key: "whatsapp", message: tShared("invalidPhone") });
     return errs;
   }
@@ -353,8 +354,8 @@ function CreateEmploymentPageInner() {
         requirements: requirements.trim() || null,
         languages: languages.length > 0 ? languages : null,
         experience_required: experience || null,
-        phone: phone ? `+995${phone}` : null,
-        whatsapp: whatsapp ? `+995${whatsapp}` : null,
+        phone: phone ? toStoredPhone(phone) : null,
+        whatsapp: whatsapp ? toStoredPhone(whatsapp) : null,
         salary_range:
           usesRange && salaryMin && salaryMax
             ? `${salaryMin}-${salaryMax} ₾`
@@ -663,7 +664,7 @@ function CreateEmploymentPageInner() {
               onChange={setPhone}
               allowLandline
               error={
-                phone && !isValidGeContactPhone(phone)
+                phone && !isValidContactPhone(phone)
                   ? tShared("invalidContactPhone")
                   : invalidFields.has("phone")
                     ? tShared("enterPhone")
@@ -681,7 +682,7 @@ function CreateEmploymentPageInner() {
               value={whatsapp}
               onChange={setWhatsapp}
               error={
-                whatsapp && !isValidGePhone(whatsapp)
+                whatsapp && !isValidPhone(whatsapp)
                   ? tShared("invalidPhone")
                   : null
               }

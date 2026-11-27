@@ -1,11 +1,14 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { useLocale, useTranslations } from "next-intl";
+import { useTranslations } from "next-intl";
 import { BadgeCheck, Check, Clock3, Loader2, X } from "lucide-react";
 import { toast } from "sonner";
 import { Skeleton } from "@/components/ui/skeleton";
-import { formatDate, formatPhone, formatPrice } from "@/lib/utils/format";
+import { formatPhone } from "@/lib/utils/format";
+import { formatMoney } from "@/lib/finance/money";
+import { ErrorState } from "@/components/admin/finance/ui";
+import { useDayFormat } from "@/components/admin/statuses/shared";
 import { isFacebookProfileUrl } from "@/lib/fb-profile-url";
 import type { PendingMembership } from "@/app/api/admin/memberships/route";
 import { Link } from "@/i18n/navigation";
@@ -21,13 +24,17 @@ const REVIEW_ERROR_CODES = [
 export default function AdminMembershipsPage() {
   const t = useTranslations("AdminMemberships");
   const tStatuses = useTranslations("AdminStatuses");
-  const locale = useLocale();
+  // Tbilisi calendar days, as the statuses page shows the same rows.
+  const day = useDayFormat();
   const [items, setItems] = useState<PendingMembership[]>([]);
   const [loading, setLoading] = useState(true);
+  // A failed load is an error, never "0 pending" with the all-clear mark.
+  const [loadFailed, setLoadFailed] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
+    setLoadFailed(false);
     try {
       const res = await fetch("/api/admin/memberships", { cache: "no-store" });
       const payload = (await res.json().catch(() => null)) as {
@@ -38,6 +45,7 @@ export default function AdminMembershipsPage() {
       setItems(payload?.memberships ?? []);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : t("loadFailed"));
+      setLoadFailed(true);
     } finally {
       setLoading(false);
     }
@@ -114,7 +122,9 @@ export default function AdminMembershipsPage() {
         <div className="flex items-center justify-between border-b border-[#E2E8F0] bg-[#F8FAFC] px-5 py-4">
           <h2 className="text-sm font-black text-[#334155]">{t("queue")}</h2>
           <span className="rounded-full bg-[#FEF3C7] px-3 py-1 text-xs font-extrabold text-[#B45309]">
-            {t("count", { count: items.length })}
+            {t("count", {
+              count: loading || loadFailed ? "—" : items.length,
+            })}
           </span>
         </div>
 
@@ -123,6 +133,10 @@ export default function AdminMembershipsPage() {
             {Array.from({ length: 3 }).map((_, index) => (
               <Skeleton key={index} className="h-28 rounded-2xl" />
             ))}
+          </div>
+        ) : loadFailed ? (
+          <div className="p-5">
+            <ErrorState message={t("loadFailed")} onRetry={() => void load()} />
           </div>
         ) : items.length === 0 ? (
           <div className="flex flex-col items-center px-5 py-16 text-center">
@@ -178,17 +192,17 @@ export default function AdminMembershipsPage() {
                     </p>
                     <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-xs font-semibold text-[#475569]">
                       <span>{item.package?.name ?? t("seasonPlan")}</span>
-                      <span>{formatPrice(Number(item.amount_paid ?? 0))}</span>
+                      <span>{formatMoney(Number(item.amount_paid ?? 0))}</span>
                       <span className="inline-flex items-center gap-1">
                         <Clock3 className="size-3.5" />
                         {t("paidAt", {
-                          date: formatDate(item.created_at, locale),
+                          date: day(item.created_at),
                         })}
                       </span>
                       <span>
                         {t("period", {
-                          start: formatDate(item.starts_at, locale),
-                          end: formatDate(item.expires_at, locale),
+                          start: day(item.starts_at),
+                          end: day(item.expires_at),
                         })}
                       </span>
                     </div>

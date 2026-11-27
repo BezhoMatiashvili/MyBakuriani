@@ -8,7 +8,7 @@ import {
   useEffect,
   useTransition,
 } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter } from "@/i18n/navigation";
 import {
   Building,
   Plus,
@@ -239,9 +239,24 @@ export default function HotelsPageClient({ properties, statusCards }: Props) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
 
+  // This page lists hotels only; sales have their own page.
+  const handleModeChange = useCallback(
+    (next: "rent" | "sale") => {
+      if (next === "sale") {
+        startTransition(() => router.push("/sales"));
+        return;
+      }
+      setMode(next);
+    },
+    [router],
+  );
+
   const handleSearch = useCallback(
     (sf: SearchFilters) => {
       const params = buildRentSearchParams(sf, mode);
+      // A search from here looks for hotels unless another type was picked. A
+      // keyword searches the whole site.
+      if (!sf.keyword && !params.has("types")) params.set("types", "hotel");
       startTransition(() => {
         router.push(`/search?${params.toString()}`);
       });
@@ -315,7 +330,7 @@ export default function HotelsPageClient({ properties, statusCards }: Props) {
     <div className="flex min-h-screen flex-col bg-[#F8FAFC]">
       <HotelsHero
         mode={mode}
-        onModeChange={setMode}
+        onModeChange={handleModeChange}
         onSearch={handleSearch}
         isPending={isPending}
         mapProperties={mapProperties}

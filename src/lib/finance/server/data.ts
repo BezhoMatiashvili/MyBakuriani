@@ -2,6 +2,8 @@ import "server-only";
 import type { createServiceClient } from "@/lib/supabase/admin";
 import type { Database } from "@/lib/types/database";
 import { sanitizeQuery } from "@/lib/utils/sanitizeQuery";
+import { fetchAllRows } from "@/lib/data/fetchAllRows";
+import { liveExpenses, sumOncePer } from "@/lib/finance/money";
 import {
   FINANCE_PAGE_SIZE,
   dayEndExclusive,
@@ -41,6 +43,8 @@ export type ListPage<T, Totals> = {
   page: number;
   pageSize: number;
   totals: Totals;
+  /** The totals stop at MAX_EXPORT_ROWS rows: the page says so. */
+  truncated?: boolean;
 };
 
 // --- filter plumbing --------------------------------------------------------
@@ -218,6 +222,7 @@ export async function listPayments(
     page: f.page,
     pageSize: FINANCE_PAGE_SIZE,
     totals: all ? paymentTotals(all.rows as PaymentRow[]) : null,
+    truncated: all?.truncated ?? false,
   };
 }
 
@@ -266,7 +271,11 @@ export function refundTotals(rows: RefundRow[]): RefundTotals {
   // Reversed manual refunds and failed ones returned nothing.
   const live = rows.filter((r) => r.status === "completed");
   return {
-    original: sum(live, (r) => r.original_amount),
+    original: sumOncePer(
+      live,
+      (r) => `${r.original_source}:${r.original_id}`,
+      (r) => r.original_amount,
+    ),
     refunded: sum(live, (r) => r.amount),
     owner: sum(live, (r) => r.owner_amount),
   };
@@ -292,6 +301,7 @@ export async function listRefunds(
     page: f.page,
     pageSize: FINANCE_PAGE_SIZE,
     totals: refundTotals(all.rows),
+    truncated: all.truncated,
   };
 }
 
@@ -403,14 +413,37 @@ export function signedExpense(row: { kind: string; amount: number }): number {
 }
 
 export function expenseTotals(
-  rows: { kind: string; amount: number; vat_amount: number }[],
+  rows: { id: string; kind: string; amount: number; vat_amount: number }[],
+  reversed: ReadonlySet<string>,
 ): ExpenseTotals {
+  const live = liveExpenses(rows, reversed);
   return {
-    amount: sum(rows, (r) => signedExpense(r)),
-    vat: sum(rows, (r) =>
-      r.kind === "reversal" ? -r.vat_amount : r.vat_amount,
-    ),
+    amount: sum(live, (r) => r.amount),
+    vat: sum(live, (r) => r.vat_amount),
   };
+}
+
+/**
+ * Ids reversed among the expenses the date, category and method filters keep (a
+ * reversal copies all three; its note, which a search also reads, is its own).
+ */
+async function reversedExpenseIds(
+  db: Db,
+  f: FinanceFilters,
+): Promise<Set<string>> {
+  const ops = expenseOps({ ...f, q: "" });
+  const { rows } = await fetchAll((a, b) =>
+    applyOps(
+      db
+        .from("finance_expenses")
+        .select("reverses_id")
+        .eq("kind", "reversal"),
+      ops,
+    )
+      .order("expense_no", { ascending: false })
+      .range(a, b),
+  );
+  return new Set(rows.flatMap((r) => (r.reverses_id ? [r.reverses_id] : [])));
 }
 
 export async function listExpenses(
@@ -419,7 +452,7 @@ export async function listExpenses(
 ): Promise<ListPage<ExpenseRow, ExpenseTotals>> {
   const ops = expenseOps(f);
   const [from, to] = offset(f);
-  const [page, all] = await Promise.all([
+  const [page, all, reversed] = await Promise.all([
     applyOps(db.from("finance_expenses").select("*", { count: "exact" }), ops)
       .order("expense_date", { ascending: false })
       .order("expense_no", { ascending: false })
@@ -433,6 +466,7 @@ export async function listExpenses(
         .order("expense_no", { ascending: false })
         .range(a, b),
     ),
+    reversedExpenseIds(db, f),
   ]);
   if (page.error) throw page.error;
   return {
@@ -440,21 +474,26 @@ export async function listExpenses(
     count: page.count ?? 0,
     page: f.page,
     pageSize: FINANCE_PAGE_SIZE,
-    totals: expenseTotals(all.rows),
+    totals: expenseTotals(all.rows, reversed),
+    truncated: all.truncated,
   };
 }
 
 export async function exportExpenses(db: Db, f: FinanceFilters) {
   const ops = expenseOps(f);
-  const all = await fetchAll((a, b) =>
-    applyOps(db.from("finance_expenses").select("*"), ops)
-      .order("expense_date", { ascending: false })
-      .order("expense_no", { ascending: false })
-      .range(a, b),
-  );
+  const [all, reversed] = await Promise.all([
+    fetchAll((a, b) =>
+      applyOps(db.from("finance_expenses").select("*"), ops)
+        .order("expense_date", { ascending: false })
+        .order("expense_no", { ascending: false })
+        .range(a, b),
+    ),
+    reversedExpenseIds(db, f),
+  ]);
   return {
     rows: await withExpenseExtras(db, all.rows),
     truncated: all.truncated,
+    reversed,
   };
 }
 
@@ -593,6 +632,7 @@ export async function listInvoices(
     page: f.page,
     pageSize: FINANCE_PAGE_SIZE,
     totals: invoiceTotals(all.rows),
+    truncated: all.truncated,
   };
 }
 
@@ -601,7 +641,17 @@ export function exportInvoices(db: Db, f: FinanceFilters, view: InvoiceView) {
   return fetchAll((a, b) =>
     applyOps(db.from("finance_invoices_v").select("*"), ops)
       .order("created_at", { ascending: false })
+      .order("id")
       .range(a, b),
+  );
+}
+
+// --- third-party money (spec §6) ---------------------------------------------
+
+/** Every owner's payable, however many there are (an RPC caps at max rows). */
+export function loadOwnerPayables(db: Db) {
+  return fetchAllRows((from, to) =>
+    db.rpc("finance_owner_payables").order("owner_id").range(from, to),
   );
 }
 

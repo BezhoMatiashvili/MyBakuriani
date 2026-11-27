@@ -211,6 +211,10 @@ export default function AnalyticsToolbar({
             {query.compare
               ? ` · ${t("period.compareRange", previousRange(query.range))}`
               : ""}
+            {/* Today is still going: it is compared with whole days. */}
+            {query.compare && query.range.to >= tbilisiToday()
+              ? ` · ${t("period.partialToday")}`
+              : ""}
           </span>
         </div>
       </div>

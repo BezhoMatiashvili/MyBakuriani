@@ -3973,17 +3973,21 @@ const describeSetMismatch = (label, left, leftName, right, rightName) => {
   else ok(`C55: NBG called only by ${NBG} (dated, server-only), no rate constant, conversion only inside src/lib/currency (a sale's other currency converted and saved only by ${SALE_FORM}); pick and rate behind the null server snapshot, refreshRate resolves to the rate; switcher on ${[...wantMounts.values()].reduce((a, b) => a + b, 0)} public/guest header mounts; ${surfaces.length} public price surfaces through <Money>/useMoney; payments, balances, forms, cabinets and Smart Match offers untouched, except the sale form's named rate imports (refreshRate, useUsdRate, money.ts helpers; never the pick)`);
 }
 
-// C56 — Georgian phone kinds: only a listing's or company's contact phone may be a landline; everything texted,
-// signed in with, matched or opened in WhatsApp stays a mobile (^5). (a) allowLandline/isValidGeContactPhone only in
-// the 9 contact forms (and where they are defined), each checking its phone with isValidGeContactPhone and worded
-// CreateShared.invalidContactPhone (the company form keeps its own text); (b) each PhoneInput form marks exactly one
-// PhoneInput allowLandline (a marker), on value={phone}, never WhatsApp, and create/service keeps its cleaning sphere
-// mobile through phoneValid, its only isValidGeContactPhone call; no WhatsApp number is checked as a contact phone;
-// (c) the reveal dials toGeContactE164 and keeps WhatsApp on normalizeE164Phone, every wa.me link is built from
-// normalizeE164Phone, and every tel: link dials the site's number or a toGeContactE164 result, in a file that runs
-// normalizeE164Phone only on WhatsApp; (d) isValidGePhone, normalizeE164Phone, localToE164, the newest
-// sms_canonical_ge_phone and toUbillNumber accept only a mobile, and only PhoneOtpForm uses isGeLandline (to word its
-// refusal; it sends only localToE164's number); (e) number.ts has no imports (scripts/unit/ge-phone.test.mjs loads it bare).
+// C56 — Georgian and foreign numbers: any contact field may hold a foreign "+…" number, only a listing's or company's
+// contact phone may be a Georgian landline, and everything texted or signed in with stays a Georgian mobile (^5).
+// (a) allowLandline/isValidContactPhone/isValidGeContactPhone only in the 9 contact forms (and where they are
+// defined), each checking its phone with isValidContactPhone and worded CreateShared.invalidContactPhone (the company
+// form keeps its own text); (b) each PhoneInput form marks exactly one PhoneInput allowLandline (a marker), on
+// value={phone}, never WhatsApp, and create/service keeps its cleaning sphere a Georgian mobile through phoneValid
+// (georgianOnly); no WhatsApp number is checked as a contact phone; (c) the reveal dials toDialE164 and messages
+// toMobileE164, every wa.me link is built from toMobileE164, and every tel: link dials the site's number or a
+// toDialE164 result, in a file that runs toMobileE164 only on WhatsApp; (d) isValidGePhone, localToE164, the newest
+// sms_canonical_ge_phone and toUbillNumber accept only a mobile, isValidGePhone/isGeLandline refuse a "+" value, and
+// only PhoneOtpForm uses isGeLandline (to word its refusal; it refuses a "+" number and sends only localToE164's);
+// (e) number.ts:isForeignPhone and the newest SQL is_foreign_phone hold the same pattern, which the newest
+// validate_ge_phone, add_renter_guest_to_blacklist, self_service_update_profile, normalize_ge_phone and both public
+// views call; only the canonicalizers build "+995…" themselves (a field saves through toStoredPhone); (f) number.ts
+// has no imports (scripts/unit/ge-phone.test.mjs loads it bare).
 {
   const problems = [];
   const NUMBER = "src/lib/utils/number.ts";
@@ -3992,6 +3996,7 @@ const describeSetMismatch = (label, left, leftName, right, rightName) => {
   const SERVICE = "src/app/[locale]/create/service/page.tsx";
   const SUPPORT = "src/lib/support/actions.ts";
   const OTP = "src/components/auth/PhoneOtpForm.tsx";
+  const CANONICALIZERS = new Set([NUMBER, "src/lib/auth/phone.ts", "src/lib/sms/phone.ts"]);
   const inputForms = [
     "src/app/[locale]/create/rental/page.tsx",
     "src/app/[locale]/create/sale/page.tsx",
@@ -4006,8 +4011,9 @@ const describeSetMismatch = (label, left, leftName, right, rightName) => {
   const forms = new Set([...inputForms, ...plainForms]);
   for (const [file, text] of srcText) {
     if (file !== NUMBER && file !== OTP && /\bisGeLandline\b/.test(text)) problems.push(`${file} uses isGeLandline (only PhoneOtpForm may, to word why sign-in refuses a landline)`);
+    if (!CANONICALIZERS.has(file) && /\+995\$\{|["']\+995["']\s*\+/.test(text)) problems.push(`${file} builds a "+995" number itself; save a field through toStoredPhone (a foreign number would be mangled)`);
     if (file === NUMBER || file === INPUT || forms.has(file)) continue;
-    if (/\ballowLandline\b|\bisValidGeContactPhone\b/.test(text)) problems.push(`${file} takes a landline (only the ${forms.size} contact forms may)`);
+    if (/\ballowLandline\b|\bisValid(?:Ge)?ContactPhone\b/.test(text)) problems.push(`${file} takes a landline (only the ${forms.size} contact forms may)`);
   }
   for (const file of forms) {
     const text = srcText.get(file);
@@ -4015,8 +4021,9 @@ const describeSetMismatch = (label, left, leftName, right, rightName) => {
       problems.push(`${file} is missing (update the C56 list)`);
       continue;
     }
-    if (!/\bisValidGeContactPhone\(phone\)/.test(text)) problems.push(`${file} must check its contact phone with isValidGeContactPhone(phone)`);
-    if (file !== SERVICE && /\bisValidGePhone\(phone\)/.test(text)) problems.push(`${file} still checks its contact phone as a mobile (isValidGePhone(phone)); only create/service's cleaning sphere may`);
+    if (!/\bisValidContactPhone\(phone\)/.test(text)) problems.push(`${file} must check its contact phone with isValidContactPhone(phone) (Georgian or foreign)`);
+    if (/\bisValidGeContactPhone\b/.test(text)) problems.push(`${file} refuses a foreign contact phone (isValidGeContactPhone); use isValidContactPhone`);
+    if (file !== SERVICE && /\bisValidGePhone\(/.test(text)) problems.push(`${file} refuses a foreign number (isValidGePhone); only create/service's cleaning sphere may`);
     if (file !== ORG && !/["']invalidContactPhone["']/.test(text)) problems.push(`${file} must word a refused contact phone with CreateShared.invalidContactPhone`);
   }
   for (const file of inputForms) {
@@ -4029,32 +4036,34 @@ const describeSetMismatch = (label, left, leftName, right, rightName) => {
   for (const file of plainForms) {
     if (/\ballowLandline\b/.test(srcText.get(file) ?? "")) problems.push(`${file} has no PhoneInput, so no allowLandline`);
   }
-  if (!/allowLandline=\{!isCleaningListing\}/.test(srcText.get(SERVICE) ?? "")) problems.push(`${SERVICE} must keep allowLandline={!isCleaningListing} (a cleaner's number is the call-out SMS fallback, C18)`);
   const service = srcText.get(SERVICE) ?? "";
-  if (!/\bphoneValid\s*=\s*isCleaningListing\s*\?\s*isValidGePhone\(phone\)\s*:\s*isValidGeContactPhone\(phone\)/.test(service)) problems.push(`${SERVICE} must build phoneValid = isCleaningListing ? isValidGePhone(phone) : isValidGeContactPhone(phone) (a cleaner's number is the call-out SMS fallback, C18)`);
-  if ((service.match(/\bisValidGeContactPhone\(/g) || []).length !== 1) problems.push(`${SERVICE} must check its phone only through phoneValid (one isValidGeContactPhone call, inside it), so the cleaning sphere stays a mobile`);
-  if (!JSON.parse(read("messages/ka.json")).CreateShared?.invalidContactPhone) problems.push("messages/ka.json lacks CreateShared.invalidContactPhone");
+  if (!/allowLandline=\{!isCleaningListing\}/.test(service)) problems.push(`${SERVICE} must keep allowLandline={!isCleaningListing} (a cleaner's number is the call-out SMS fallback, C18)`);
+  if (!/georgianOnly=\{isCleaningListing\}/.test(service)) problems.push(`${SERVICE} must keep georgianOnly={isCleaningListing} (a cleaner's number is texted, so no foreign one)`);
+  if (!/\bphoneValid\s*=\s*isCleaningListing\s*\?\s*isValidGePhone\(phone\)\s*:\s*isValidContactPhone\(phone\)/.test(service)) problems.push(`${SERVICE} must build phoneValid = isCleaningListing ? isValidGePhone(phone) : isValidContactPhone(phone) (a cleaner's number is the call-out SMS fallback, C18)`);
+  if ((service.match(/\bisValidContactPhone\(/g) || []).length !== 1) problems.push(`${SERVICE} must check its phone only through phoneValid (one isValidContactPhone call, inside it), so the cleaning sphere stays a Georgian mobile`);
+  const createShared = JSON.parse(read("messages/ka.json")).CreateShared;
+  for (const key of ["invalidContactPhone", "invalidGePhone"]) if (!createShared?.[key]) problems.push(`messages/ka.json lacks CreateShared.${key}`);
   const route = read("src/app/api/listings/[kind]/[id]/contact/route.ts");
-  if (!/phone:\s*toGeContactE164\(row\.phone\)\s*\?\?\s*toGeContactE164\(row\.profiles\?\.phone\)/.test(route)) problems.push("the contact route must reveal phone through toGeContactE164 (listing, then profile)");
-  if (!/whatsapp:\s*normalizeE164Phone\(row\.whatsapp\)/.test(route)) problems.push("the contact route must keep whatsapp on normalizeE164Phone (mobile only)");
+  if (!/phone:\s*toDialE164\(row\.phone\)\s*\?\?\s*toDialE164\(row\.profiles\?\.phone\)/.test(route)) problems.push("the contact route must reveal phone through toDialE164 (listing, then profile)");
+  if (!/whatsapp:\s*toMobileE164\(row\.whatsapp\)/.test(route)) problems.push("the contact route must reveal whatsapp through toMobileE164 (never a Georgian landline)");
   let waLinks = 0;
   let telLinks = 0;
   for (const [file, text] of srcText) {
-    if (/toGeContactE164\([^)\n]*whatsapp/i.test(text)) problems.push(`${file} dials a WhatsApp number through toGeContactE164`);
-    if (/\bisValidGeContactPhone\([^)\n]*whatsapp/i.test(text)) problems.push(`${file} accepts a landline as WhatsApp (isValidGeContactPhone on a WhatsApp number)`);
+    if (/to(?:GeContact|Dial)E164\([^)\n]*whatsapp/i.test(text)) problems.push(`${file} reads a WhatsApp number with a call helper (a landline is not WhatsApp)`);
+    if (/\bisValid(?:Ge)?ContactPhone\([^)\n]*whatsapp/i.test(text)) problems.push(`${file} accepts a landline as WhatsApp (a contact-phone check on a WhatsApp number)`);
     let dials = false;
     for (const m of text.matchAll(/tel:\$\{([\w.?]+)/g)) {
       telLinks += 1;
       const target = m[1];
-      if (target === "CONTACT_PHONE_E164" || target === "toGeContactE164" || (file === SUPPORT && /^(?:ctx\.)?contact\.phone$/.test(target))) continue;
+      if (target === "CONTACT_PHONE_E164" || target === "toDialE164" || (file === SUPPORT && /^(?:ctx\.)?contact\.phone$/.test(target))) continue;
       dials = true;
       const escaped = target.replace(/[.?]/g, "\\$&");
-      if (!new RegExp(`(?:^|[^\\w.])${escaped}\\s*=\\s*[^;]*?\\btoGeContactE164\\(`).test(text)) problems.push(`${file}: its tel: link dials ${target}, which toGeContactE164 did not build (a landline would not dial)`);
+      if (!new RegExp(`(?:^|[^\\w.])${escaped}\\s*=\\s*[^;]*?\\btoDialE164\\(`).test(text)) problems.push(`${file}: its tel: link dials ${target}, which toDialE164 did not build (a landline or a foreign number would not dial)`);
     }
-    if (dials) for (const m of text.matchAll(/\bnormalizeE164Phone\(([^)\n]*)\)/g)) if (!/whatsapp/i.test(m[1])) problems.push(`${file} dials a number but runs normalizeE164Phone(${m[1]}), which refuses a landline (only WhatsApp stays mobile-only)`);
+    if (dials) for (const m of text.matchAll(/\btoMobileE164\(([^)\n]*)\)/g)) if (!/whatsapp/i.test(m[1])) problems.push(`${file} dials a number but runs toMobileE164(${m[1]}), which refuses a landline (only WhatsApp does)`);
     for (const m of text.matchAll(/wa\.me\/\$\{(\w+)/g)) {
       waLinks += 1;
-      if (!new RegExp(`\\b${m[1]}\\s*=\\s*[^;]*?\\bnormalizeE164Phone\\(`).test(text)) problems.push(`${file}: its wa.me link uses ${m[1]}, which normalizeE164Phone did not build`);
+      if (!new RegExp(`\\b${m[1]}\\s*=\\s*[^;]*?\\btoMobileE164\\(`).test(text)) problems.push(`${file}: its wa.me link uses ${m[1]}, which toMobileE164 did not build`);
     }
   }
   const fnBody = (text, name) => text.match(new RegExp(`export function ${name}\\([^)]*\\)[^{]*\\{([\\s\\S]*?)\\n\\}`))?.[1] ?? "";
@@ -4064,24 +4073,43 @@ const describeSetMismatch = (label, left, leftName, right, rightName) => {
   };
   const number = read(NUMBER);
   if (!mobileOnly(fnBody(number, "isValidGePhone"), ["^5\\d{8}$"])) problems.push(`${NUMBER}: isValidGePhone must accept only a mobile (^5\\d{8})`);
-  if (!mobileOnly(fnBody(read("src/lib/security.ts"), "normalizeE164Phone"), ["^5\\d{8}$"])) problems.push("src/lib/security.ts: normalizeE164Phone (WhatsApp, job applicants) must accept only a mobile (^5\\d{8})");
+  for (const name of ["isValidGePhone", "isGeLandline"]) if (!fnBody(number, name).includes('value.startsWith("+")) return false;')) problems.push(`${NUMBER}: ${name} must refuse a "+" value (its digits can look Georgian)`);
   if (!mobileOnly(fnBody(read("src/lib/auth/phone.ts"), "localToE164"), ["^5\\d{8}$"])) problems.push("src/lib/auth/phone.ts: localToE164 (the SMS sign-in number) must accept only a mobile (^5\\d{8})");
   const otp = srcText.get(OTP) ?? "";
   const otpArgs = (call) => [...otp.matchAll(new RegExp(`\\b${call}\\(([^)]*)\\)`, "g"))].map((m) => m[1].trim());
   const onSends = otpArgs("onSend");
-  if (!/const target = localToE164\(local\);[\s\S]*?void send\(target\)/.test(otp) || otpArgs("send").some((a) => !/^(?:target|phone)(?::\s*string)?$/.test(a)) || onSends.length !== 1 || onSends[0] !== "target" || otpArgs("setPhone").some((a) => a !== "target" && a !== "null")) problems.push(`${OTP} must send only localToE164's number: send(target|phone), one onSend(target), setPhone(target|null) (a landline is refused, never texted)`);
+  if (!/const foreign = local\.startsWith\("\+"\);/.test(otp) || !/const target = foreign \? null : localToE164\(local\);[\s\S]*?void send\(target\)/.test(otp) || otpArgs("send").some((a) => !/^(?:target|phone)(?::\s*string)?$/.test(a)) || onSends.length !== 1 || onSends[0] !== "target" || otpArgs("setPhone").some((a) => a !== "target" && a !== "null")) problems.push(`${OTP} must send only localToE164's number and never a "+" one: send(target|phone), one onSend(target), setPhone(target|null)`);
   if (!mobileOnly(fnBody(read("supabase/functions/_shared/ubill.ts"), "toUbillNumber"), ["^5\\d{8}$", "^9955\\d{8}$"])) problems.push("supabase/functions/_shared/ubill.ts: toUbillNumber must accept only a Georgian mobile");
-  const canon = readdirSync(join(root, "supabase/migrations"))
-    .filter((f) => f.endsWith(".sql"))
-    .sort()
-    .filter((f) => /function\s+public\.sms_canonical_ge_phone\s*\(/i.test(read(`supabase/migrations/${f}`)));
-  const newest = canon.at(-1);
-  const canonBody = newest ? (read(`supabase/migrations/${newest}`).match(/function\s+public\.sms_canonical_ge_phone\s*\([\s\S]*?\$\$([\s\S]*?)\$\$/i)?.[1] ?? "") : "";
-  const canonPatterns = [...canonBody.matchAll(/~\s*'([^']*)'/g)].map((m) => m[1]);
-  if (!canonPatterns.length || canonPatterns.some((p) => p !== "^5[0-9]{8}$")) problems.push(`${newest ?? "supabase/migrations"}: the newest sms_canonical_ge_phone must accept only '^5[0-9]{8}$' (a landline is never texted)`);
+  const migs = readdirSync(join(root, "supabase/migrations")).filter((f) => f.endsWith(".sql")).sort();
+  const migTexts = migs.map((f) => read(`supabase/migrations/${f}`));
+  const newestMatch = (re) => {
+    for (let i = migs.length - 1; i >= 0; i -= 1) {
+      const m = migTexts[i].match(re);
+      if (m) return { file: migs[i], m };
+    }
+    return null;
+  };
+  const newestFn = (name) => {
+    const found = newestMatch(new RegExp(`create\\s+(?:or\\s+replace\\s+)?function\\s+(?:public\\.)?${name}\\s*\\([\\s\\S]*?\\$(\\w*)\\$([\\s\\S]*?)\\$\\1\\$`, "i"));
+    return { file: found?.file ?? "supabase/migrations", body: found?.m[2] ?? "" };
+  };
+  const canon = newestFn("sms_canonical_ge_phone");
+  const canonPatterns = [...canon.body.matchAll(/~\s*'([^']*)'/g)].map((m) => m[1]);
+  if (!canonPatterns.length || canonPatterns.some((p) => p !== "^5[0-9]{8}$")) problems.push(`${canon.file}: the newest sms_canonical_ge_phone must accept only '^5[0-9]{8}$' (a landline is never texted)`);
+  const tsForeign = fnBody(number, "isForeignPhone").match(/\/(\^.*?\$)\/\.test\(/)?.[1];
+  const sqlForeign = newestFn("is_foreign_phone");
+  if (!tsForeign || sqlForeign.body.match(/~\s*'([^']*)'/)?.[1] !== tsForeign) problems.push(`${sqlForeign.file}: SQL is_foreign_phone and ${NUMBER}:isForeignPhone must hold the same pattern`);
+  for (const name of ["validate_ge_phone", "add_renter_guest_to_blacklist", "self_service_update_profile", "normalize_ge_phone"]) {
+    const fn = newestFn(name);
+    if (!/\bis_foreign_phone\(/.test(fn.body)) problems.push(`${fn.file}: the newest ${name} must call is_foreign_phone (re-created from an older text it refuses or mangles a foreign number)`);
+  }
+  for (const view of ["public_properties", "public_services"]) {
+    const found = newestMatch(new RegExp(`create\\s+(?:or\\s+replace\\s+)?view\\s+(?:public\\.)?${view}\\b[^;]*;`, "i"));
+    if (!/\bis_foreign_phone\(regexp_replace\((?:pr|s)\.whatsapp\b/.test(found?.m[0] ?? "")) problems.push(`${found?.file ?? "supabase/migrations"}: the newest ${view}.has_whatsapp must also take a foreign number (is_foreign_phone)`);
+  }
   if (/^\s*import\s|^\s*export\s+(?:\*|\{[^}]*\})\s+from\b|\brequire\(/m.test(number)) problems.push(`${NUMBER} must stay import-free (scripts/unit loads it bare)`);
   if (problems.length) problems.forEach((p) => fail(`C56: ${p}`));
-  else ok(`C56: landlines only on the ${forms.size} contact forms (${inputForms.length} PhoneInput allowLandline, one each on the phone, never WhatsApp; create/service's cleaning sphere stays isValidGePhone through phoneValid); the reveal and ${telLinks} tel: links dial toGeContactE164 or the site's number, WhatsApp stays normalizeE164Phone on ${waLinks} wa.me links; isValidGePhone, normalizeE164Phone, localToE164, toUbillNumber and the newest sms_canonical_ge_phone (${newest}) stay mobile-only; isGeLandline only in PhoneOtpForm, which sends only localToE164 numbers; number.ts import-free`);
+  else ok(`C56: the ${forms.size} contact forms take a Georgian or foreign contact phone (create/service's cleaning sphere stays a Georgian mobile); the reveal and ${telLinks} tel: links dial toDialE164 or the site's number, ${waLinks} wa.me links use toMobileE164; SMS and sign-in stay Georgian mobile-only (${canon.file}); the foreign rule matches ${sqlForeign.file}; only the canonicalizers build "+995"; number.ts import-free`);
 }
 
 // C57 — a cadastral code is public only when its owner turns the switch on. (a) Both listing forms start the switch
@@ -4494,6 +4522,174 @@ const describeSetMismatch = (label, left, leftName, right, rightName) => {
 
   if (problems.length) problems.forEach((p) => fail(`C62: ${p}`));
   else ok(`C62: Google Analytics confined to ${CLIENT} (catalog of ${catalog.size}, ${callSites} trackGa call sites), consent-gated, CSP carries its hosts, mounted once behind GA_MEASUREMENT_ID`);
+}
+
+// ---------------------------------------------------------------------------
+// C63 — a listing list shows every listing. A fixed .limit() hides the rows past
+// it without an error (/apartments stopped at 100 while 112 rentals were live),
+// and the API itself cuts one answer at its max rows. So every public route that
+// reads the listing views, and the admin listings route, reads through
+// fetchAllRows. A route that shows a short list on purpose is named in TEASERS.
+// ---------------------------------------------------------------------------
+{
+  const problems = [];
+  const stripComments = (code) => code.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'`])\/\/[^\n]*/g, "$1");
+  const routes = join("src", "app", "[locale]");
+  const adminRoute = join("src", "app", "api", "admin", "listings", "route.ts");
+  const TEASERS = [
+    join(routes, "page.tsx"), // the home rows
+    join(routes, "l", "[code]", "route.ts"), // a two-row id lookup
+  ];
+  const PRIVATE = ["dashboard", "create"].map((dir) => join(routes, dir, "x").slice(0, -1));
+  const viewRead = /\.from\(\s*["']public_(?:properties|services)["']\s*\)/g;
+  const tableRead = /\.from\(\s*["'](?:properties|services)["']\s*\)/g;
+  const checked = [];
+  for (const [file, text] of srcText) {
+    const code = stripComments(text);
+    const isAdmin = file === adminRoute;
+    const isPublic = file.startsWith(join(routes, "x").slice(0, -1)) && !TEASERS.includes(file) && !PRIVATE.some((dir) => file.startsWith(dir));
+    if (!isAdmin && !isPublic) continue;
+    const reads = (code.match(isAdmin ? tableRead : viewRead) ?? []).length;
+    // A category page hands its rows to the crawlable index, wherever it reads them.
+    const isCategoryPage = isPublic && /<CategoryIntro\b[^>]*\blistings=/.test(code);
+    if (!reads && !isCategoryPage) continue;
+    checked.push(file);
+    const batched = (code.match(/\.range\(from, to\)/g) ?? []).length;
+    const tiebroken = (code.match(/\.order\("id"\)/g) ?? []).length;
+    if (!/\bfetchAllRows\(/.test(code) || batched < reads) problems.push(`${file}: every listing read goes through fetchAllRows with .range(from, to)`);
+    if (tiebroken < reads) problems.push(`${file}: a batched read needs .order("id") as its last sort key`);
+    if (/\.limit\(/.test(code)) problems.push(`${file}: .limit() hides the listings past it`);
+    if (/\bcount:\s*["'](?:exact|planned|estimated)["']/.test(code)) problems.push(`${file}: no count option (the batch past the last row answers 416)`);
+  }
+  if (!checked.includes(adminRoute)) problems.push(`${adminRoute} no longer reads properties/services; point this check at the admin listings list`);
+  if (problems.length) problems.forEach((p) => fail(`C63: ${p}`));
+  else ok(`C63: ${checked.length} listing lists read every row through fetchAllRows (no .limit, no count)`);
+}
+
+// ---------------------------------------------------------------------------
+// C64 — a listing is deleted one way. delete_listing() warns first (dry run),
+// stops queued texts and returns the files nothing else uses; a .delete() on
+// the table would skip all of that, and a later foreign key to a listing with
+// no delete action would make listings undeletable again.
+// ---------------------------------------------------------------------------
+{
+  // Raw text on purpose: stripping /* */ would eat everything after
+  // accept="image/*" (the cleaner's avatar input).
+  const problems = [];
+  const dashboard = join("src", "app", "[locale]", "dashboard");
+  const ROUTE = join("src", "app", "api", "listings", "[kind]", "[id]", "route.ts");
+  const DIALOG = join("src", "components", "dashboard", "DeleteListingDialog.tsx");
+  const MIGRATION = "20261127120000_listing_delete.sql";
+  // Every screen that shows an owner's (or the admin's) listing cards.
+  const SCREENS = [
+    join(dashboard, "renter", "RenterDashboardClient.tsx"),
+    join(dashboard, "renter", "listings", "page.tsx"),
+    join(dashboard, "seller", "SellerDashboardClient.tsx"),
+    join(dashboard, "seller", "listings", "page.tsx"),
+    join(dashboard, "service", "ServiceDashboardClient.tsx"),
+    join(dashboard, "food", "FoodDashboardClient.tsx"),
+    join(dashboard, "cleaner", "parameters", "page.tsx"),
+    join(dashboard, "admin", "listings", "page.tsx"),
+  ];
+  const directDelete = /\.from\(\s*["'](?:properties|services)["']\s*\)(?:(?!;)[\s\S])*?\.delete\(/;
+  for (const [file, text] of srcText) {
+    if (directDelete.test(text)) problems.push(`${file} deletes a listing table directly; use DELETE /api/listings/[kind]/[id]`);
+  }
+  for (const file of SCREENS) {
+    const code = srcText.get(file) ?? "";
+    if (!/<DeleteListingButton\b/.test(code) || !/<DeleteListingDialog\b/.test(code)) problems.push(`${file} needs DeleteListingButton and DeleteListingDialog`);
+  }
+  const route = srcText.get(ROUTE) ?? "";
+  if (!/rpc\("delete_listing"/.test(route) || !/p_actor_id: user\.id/.test(route)) problems.push(`${ROUTE} must call delete_listing as the signed-in user`);
+  if (!/isOwnListingFile\(file, result\.ownerId\)/.test(route) || !/revalidateListingLists\(kind\)/.test(route)) problems.push(`${ROUTE} must remove only the owner's own files and revalidate the lists`);
+  if (!/body\.deleted !== target\.id/.test(srcText.get(DIALOG) ?? "")) problems.push(`${DIALOG} must treat only the returned deleted id as success`);
+
+  const sql = read(join("supabase", "migrations", MIGRATION));
+  if (!/REVOKE DELETE ON public\.properties, public\.services FROM authenticated;/.test(sql)) problems.push(`${MIGRATION} no longer revokes the client DELETE`);
+  if (!/REVOKE ALL ON FUNCTION public\.delete_listing\([^)]*\) FROM PUBLIC, anon, authenticated;/.test(sql) || !/GRANT EXECUTE ON FUNCTION public\.delete_listing\([^)]*\) TO service_role;/.test(sql)) problems.push(`${MIGRATION}: delete_listing must stay service_role only`);
+
+  const later = readdirSync(join(root, "supabase", "migrations")).filter((n) => n.endsWith(".sql") && n > MIGRATION);
+  for (const name of later) {
+    const code = read(join("supabase", "migrations", name)).replace(/--[^\n]*/g, "");
+    if (/references\s+(?:public\.)?(?:properties|services)\b(?!\s*(?:\([^)]*\))?\s*on\s+delete\s+(?:cascade|set\s+null))/i.test(code)) problems.push(`${name}: a foreign key to a listing needs ON DELETE CASCADE or SET NULL`);
+    if (/grant\s+[^;]*\bdelete\b[^;]*\bpublic\.(?:properties|services)\b[^;]*\bto\b[^;]*\b(?:anon|authenticated)\b/i.test(code)) problems.push(`${name} gives clients DELETE on a listing table again`);
+  }
+
+  if (problems.length) problems.forEach((p) => fail(`C64: ${p}`));
+  else ok(`C64: listings are deleted only through delete_listing, with a delete button on ${SCREENS.length} screens`);
+}
+
+// ---------------------------------------------------------------------------
+// C65 — a listing list is newest first. After the paid tiers the next sort key
+// is created_at descending (an active-discount key may sit between): without it
+// the database answers in any order, and the home sale row showed a 32 day old
+// listing while leaving a 6 day old one out. The category list pages are ISR,
+// so next.config.ts must bound their edge cache like the detail pages' (C28), or
+// the CDN serves them under Next's one-year stale-while-revalidate and new
+// listings do not appear.
+// ---------------------------------------------------------------------------
+{
+  const problems = [];
+  const searchFunction = join("supabase", "functions", "search", "index.ts");
+  let chains = 0;
+  for (const [file, text] of [...srcText, [searchFunction, read(searchFunction)]]) {
+    for (const tier of text.matchAll(/\.order\(\s*["']is_vip["'][^)]*\)/g)) {
+      chains += 1;
+      // The next sort key of the same query: a .from( first means the chain ended.
+      const next = [...text.slice(tier.index + tier[0].length).matchAll(/\.from\(|\.order\(\s*["']([a-z_]+)["'](?:,\s*\{([^}]*)\})?/g)].find((m) => m[1] !== "has_active_discount");
+      if (next?.[1] !== "created_at" || !/ascending:\s*false/.test(next[2] ?? "")) {
+        problems.push(`${file}:${text.slice(0, tier.index).split("\n").length} the sort key after is_vip must be created_at descending`);
+      }
+    }
+  }
+  const cfg = read("next.config.ts");
+  const kinds = (re) => re.exec(cfg)?.[1].split("|") ?? [];
+  const details = kinds(/\/:kind\(([a-z|]+)\)\/:id/);
+  const lists = kinds(/source:\s*"\/:locale\(ka\|en\|ru\)\?\/:list\(([a-z|]+)\)",\s*\.\.\.edgeCached/);
+  if (!details.length || !setEq(new Set(lists), new Set(details))) problems.push(`next.config.ts must put every category list page (${details.join(", ")}) in the edgeCached group; found [${lists.join(", ")}]`);
+  else if (cfg.indexOf("/:list(") > cfg.indexOf('key: "rsc"')) problems.push("next.config.ts: the category list rule must sit before the rsc rule (rsc LAST)");
+
+  if (problems.length) problems.forEach((p) => fail(`C65: ${p}`));
+  else ok(`C65: ${chains} listing sorts go on to newest first, ${lists.length} category list pages have the bounded edge cache`);
+}
+
+// ---------------------------------------------------------------------------
+// C66 — public search. (a) amenities is jsonb: an array passed to .contains is
+// sent as a Postgres array and rejected (every amenity search then shows
+// nothing), so /search passes JSON text; (b) no browser code calls the search
+// edge function (search/page.tsx computes the results); (c) the pages that push
+// a search use the locale-aware router, or en/ru land on Georgian; (d) the
+// matcher stays import-free and its amenity codes are codes the forms store.
+// ---------------------------------------------------------------------------
+{
+  const problems = [];
+  for (const [file, text] of srcText) {
+    if (/\.contains\(\s*["']amenities["']\s*,\s*\[/.test(text)) problems.push(`${file}: .contains("amenities", ...) must get JSON text, not an array`);
+    if (/functions\/v1\/search\b|\.invoke\(\s*["']search["']/.test(text)) problems.push(`${file}: the app must not call the search edge function`);
+  }
+  const page = read("src/app/[locale]/search/page.tsx");
+  if (!/\.contains\("amenities", JSON\.stringify\(amenities\)\)/.test(page)) problems.push(`src/app/[locale]/search/page.tsx must filter amenities with JSON.stringify(amenities)`);
+  if (!/blankCountsAsOne\(/.test(page)) problems.push(`src/app/[locale]/search/page.tsx must count a blank rooms/bathrooms/capacity as 1 (blankCountsAsOne)`);
+  for (const file of [
+    "src/app/[locale]/search/SearchPageClient.tsx",
+    "src/app/[locale]/_landing/LandingPage.tsx",
+    "src/app/[locale]/_landing/SaleLandingBody.tsx",
+    "src/app/[locale]/apartments/ApartmentsPageClient.tsx",
+    "src/app/[locale]/hotels/HotelsPageClient.tsx",
+  ]) {
+    const src = read(file);
+    if (!/import\s*\{[^}]*\buseRouter\b[^}]*\}\s*from\s*"@\/i18n\/navigation"/.test(src) || /import\s*\{[^}]*\buseRouter\b[^}]*\}\s*from\s*"next\/navigation"/.test(src))
+      problems.push(`${file}: must push searches with useRouter from @/i18n/navigation`);
+  }
+  const matcher = "src/lib/search/keyword.ts";
+  const src = read(matcher);
+  if (/^\s*import\b|\bfrom\s+["']|\brequire\(/m.test(src)) problems.push(`${matcher} must stay import-free (C29)`);
+  const stored = new Set([...read("src/lib/constants/listing-options.ts").matchAll(/key: "([a-z_]+)"/g)].map((m) => m[1]));
+  const named = [...src.matchAll(/\[\s*"amenity",\s*"[^"]*",\s*"([a-z_ ]+)"/g)].flatMap((m) => m[1].split(" "));
+  if (!named.length) problems.push(`${matcher}: no amenity words found`);
+  for (const code of named) if (!stored.has(code)) problems.push(`${matcher}: "${code}" is not an amenity code in listing-options.ts`);
+  if (problems.length) problems.forEach((p) => fail(`C66: ${p}`));
+  else ok(`C66: /search is computed server-side, amenities are filtered as JSON, search pushes keep the locale, ${new Set(named).size} amenity words name stored codes`);
 }
 
 if (failures) {

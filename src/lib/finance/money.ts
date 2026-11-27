@@ -54,6 +54,38 @@ export function parseMoney(
   return Number.isFinite(value) ? (value === 0 ? 0 : value) : null;
 }
 
+/**
+ * Sum of `pick`, counting each `key` once: several refunds of one payment
+ * carry the same original amount.
+ */
+export function sumOncePer<T>(
+  rows: readonly T[],
+  key: (row: T) => string,
+  pick: (row: T) => number | null,
+): number {
+  const seen = new Set<string>();
+  let cents = 0;
+  for (const row of rows) {
+    const id = key(row);
+    if (seen.has(id)) continue;
+    seen.add(id);
+    cents += Math.round((pick(row) ?? 0) * 100);
+  }
+  return cents / 100;
+}
+
+/**
+ * Expenses that count: not a reversal and not reversed. A reversed pair nets to
+ * nothing, and skipping both halves keeps that true when a search (a note, say)
+ * finds only one of them.
+ */
+export function liveExpenses<T extends { id: string; kind: string }>(
+  rows: readonly T[],
+  reversed: ReadonlySet<string>,
+): T[] {
+  return rows.filter((r) => r.kind !== "reversal" && !reversed.has(r.id));
+}
+
 /** "1 234.50 ₾" — grouped like formatNumber, always 2 decimals. */
 export function formatMoney(value: number | null | undefined): string {
   if (value === null || value === undefined || !Number.isFinite(value)) {

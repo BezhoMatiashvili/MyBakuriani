@@ -9,7 +9,11 @@ import { useAuth } from "@/lib/hooks/useAuth";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import PhoneInput from "@/components/forms/PhoneInput";
-import { isValidGePhone, toLocalGePhone } from "@/lib/utils/number";
+import {
+  isValidPhone,
+  toLocalGePhone,
+  toStoredPhone,
+} from "@/lib/utils/number";
 import { updateSelfServiceProfile } from "@/lib/self-service/client";
 import ChangePasswordCard from "@/components/auth/ChangePasswordCard";
 
@@ -72,7 +76,7 @@ export default function SellerSettingsPage() {
   async function handleSave(e: React.FormEvent) {
     e.preventDefault();
     if (!user) return;
-    if (phone && !isValidGePhone(phone)) return;
+    if (phone && !isValidPhone(phone)) return;
     setSaving(true);
     setSaved(false);
     setReviewError("");
@@ -80,7 +84,7 @@ export default function SellerSettingsPage() {
     try {
       await updateSelfServiceProfile({
         display_name: displayName,
-        phone: phone ? "+995" + phone : null,
+        phone: phone ? toStoredPhone(phone) : null,
         profile_type: profileType === "იურიდიული პირი" ? "company" : "personal",
         personal_id: personalId || null,
         whatsapp_enabled: whatsapp,
@@ -204,7 +208,7 @@ export default function SellerSettingsPage() {
                   value={phone}
                   onChange={setPhone}
                   error={
-                    phone && !isValidGePhone(phone)
+                    phone && !isValidPhone(phone)
                       ? tShared("invalidPhone")
                       : null
                   }
@@ -259,7 +263,7 @@ export default function SellerSettingsPage() {
 
             <button
               type="submit"
-              disabled={saving || (!!phone && !isValidGePhone(phone))}
+              disabled={saving || (!!phone && !isValidPhone(phone))}
               className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#0F172A] px-5 py-3 text-[13px] font-bold text-white shadow-[0_6px_14px_-4px_rgba(15,23,42,0.3)] hover:bg-[#1E293B] disabled:opacity-60"
             >
               {saved && <Check className="h-4 w-4" />}

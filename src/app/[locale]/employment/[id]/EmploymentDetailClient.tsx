@@ -44,6 +44,7 @@ import {
   previewContactWhatsapp,
 } from "@/lib/utils/preview-contact";
 import { formatDate, getDateFnsLocale } from "@/lib/utils/format";
+import { isValidPhone, toStoredPhone } from "@/lib/utils/number";
 import { enterUp, enterLeft } from "@/lib/utils/enterAnimation";
 import { useListingViewCount } from "@/lib/hooks/useListingViewCount";
 import { MobileStickyCTA } from "@/components/shared/MobileStickyCTA";
@@ -336,8 +337,7 @@ export default function EmploymentDetailClient({
     // Name + phone are always required: NOT NULL in the DB and the only way an
     // employer can contact the applicant.
     if (!form.full_name.trim()) next.full_name = t("errors.fullName");
-    if (form.phone.replace(/\D/g, "").length !== 9)
-      next.phone = t("errors.phone");
+    if (!isValidPhone(form.phone)) next.phone = t("errors.phone");
     // An uploaded CV stands in for the structured detail fields.
     if (!cvFile) {
       if (!form.birth_date) next.birth_date = t("errors.birthDate");
@@ -368,7 +368,7 @@ export default function EmploymentDetailClient({
     const payload = {
       service_id: service.id,
       full_name: form.full_name.trim(),
-      phone: `+995${form.phone}`,
+      phone: toStoredPhone(form.phone),
       birth_date: form.birth_date || null,
       current_location: form.current_location || null,
       needs_housing: form.housing_choice === "needs",

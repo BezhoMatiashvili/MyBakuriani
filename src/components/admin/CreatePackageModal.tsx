@@ -14,6 +14,7 @@ import { toast } from "sonner";
 import DateField from "@/components/shared/DateField";
 import Modal from "@/components/shared/Modal";
 import NumberField from "@/components/shared/NumberField";
+import { parseMoney } from "@/lib/finance/money";
 
 export type PackageCategory =
   | "sms"
@@ -72,7 +73,8 @@ export default function CreatePackageModal({
   const [name, setName] = useState("");
   const [label, setLabel] = useState("");
   const [description, setDescription] = useState("");
-  const [price, setPrice] = useState<number | "">("");
+  // Text, not a number: Number("1.") is 1, which would turn "1.5" into 15.
+  const [price, setPrice] = useState("");
   const [smsCount, setSmsCount] = useState<number | "">("");
   const [durationHours, setDurationHours] = useState<number | "">(24);
   const [vipTier, setVipTier] = useState<string>("standard");
@@ -92,7 +94,7 @@ export default function CreatePackageModal({
       setDescription(editPackage.description ?? "");
       setPrice(
         typeof editPackage.amount_gel === "number"
-          ? editPackage.amount_gel
+          ? String(editPackage.amount_gel)
           : "",
       );
       setSmsCount(
@@ -137,7 +139,8 @@ export default function CreatePackageModal({
       toast.error(t("nameRequired"));
       return;
     }
-    if (price === "" || Number(price) < 0) {
+    const amount = parseMoney(price);
+    if (amount === null) {
       toast.error(t("priceRequired"));
       return;
     }
@@ -210,7 +213,7 @@ export default function CreatePackageModal({
                 name: name.trim(),
                 label: label.trim() || null,
                 description: description.trim() || null,
-                amount_gel: Number(price),
+                amount_gel: amount,
                 meta,
               }
             : {
@@ -218,7 +221,7 @@ export default function CreatePackageModal({
                 name: name.trim(),
                 label: label.trim() || null,
                 description: description.trim() || null,
-                amount_gel: Number(price),
+                amount_gel: amount,
                 meta,
               },
         ),
@@ -300,11 +303,12 @@ export default function CreatePackageModal({
             {t("price")} <span className="text-[#DC2626]">*</span>
           </label>
           <NumberField
-            value={price === "" ? "" : String(price)}
-            onChange={(v) => setPrice(v === "" ? "" : Number(v))}
+            value={price}
+            onChange={setPrice}
             min={0}
             max={100000}
             decimals={2}
+            commaDecimal
             suffix="₾"
             placeholder="0"
           />

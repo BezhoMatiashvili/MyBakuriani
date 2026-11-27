@@ -22,6 +22,10 @@ import {
   type ListingOption,
 } from "@/components/dashboard/ListingScopeSelect";
 import ListingActions from "@/components/dashboard/ListingActions";
+import DeleteListingDialog, {
+  DeleteListingButton,
+  type DeleteTarget,
+} from "@/components/dashboard/DeleteListingDialog";
 import { propertyViewUrl, propertyEditUrl } from "@/lib/utils/listingUrls";
 import PackagePromotionPicker from "@/components/dashboard/PackagePromotionPicker";
 import ListingPromotionBadges from "@/components/dashboard/ListingPromotionBadges";
@@ -90,6 +94,10 @@ export default function SellerDashboardClient({
     listingId?: string;
   }>({ open: false, tier: "super-vip" });
   const [openAnalytics, setOpenAnalytics] = useState<Set<string>>(new Set());
+  const [deleteTarget, setDeleteTarget] = useState<DeleteTarget | null>(null);
+  // Bumped by a delete so the preview (next one of the four), the scope
+  // options and the figures are all read again.
+  const [deletedCount, setDeletedCount] = useState(0);
 
   // Tracks whether the properties effect below has already run once, so the
   // very first run (server-seeded `initial.properties`) never triggers an
@@ -112,7 +120,7 @@ export default function SellerDashboardClient({
     // publication (contract C7), so status / VIP changes show on the next
     // navigation or reload rather than live.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [userId, scope.mode, scope.organizationId]);
+  }, [userId, scope.mode, scope.organizationId, deletedCount]);
 
   // All sale listings (id + title only) for the stats scope selector.
   useEffect(() => {
@@ -135,7 +143,7 @@ export default function SellerDashboardClient({
 
     fetchListingOptions();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [userId, scope.mode, scope.organizationId]);
+  }, [userId, scope.mode, scope.organizationId, deletedCount]);
 
   useEffect(() => {
     async function fetchStats() {
@@ -166,6 +174,7 @@ export default function SellerDashboardClient({
     listingIds.join(","),
     scope.mode,
     scope.organizationId,
+    deletedCount,
   ]);
 
   const activeCount = properties.filter((p) => p.status === "active").length;
@@ -392,6 +401,17 @@ export default function SellerDashboardClient({
                     <BarChart3 className="size-3.5" />
                     {tStats("analytics.button")}
                   </button>
+                  {property.owner_id === userId && (
+                    <DeleteListingButton
+                      onClick={() =>
+                        setDeleteTarget({
+                          kind: "property",
+                          id: property.id,
+                          title: property.title,
+                        })
+                      }
+                    />
+                  )}
                 </ListingActions>
 
                 {openAnalytics.has(property.id) && (
@@ -438,6 +458,18 @@ export default function SellerDashboardClient({
         onPurchased={async () => {
           const data = await loadSellerData(supabase, userId, scope);
           setProperties(data.properties);
+        }}
+      />
+
+      <DeleteListingDialog
+        target={deleteTarget}
+        onClose={() => setDeleteTarget(null)}
+        onDeleted={(id) => {
+          setProperties((prev) => prev.filter((p) => p.id !== id));
+          if (listingIds.includes(id)) {
+            setListingIds(listingIds.filter((other) => other !== id));
+          }
+          setDeletedCount((count) => count + 1);
         }}
       />
     </div>

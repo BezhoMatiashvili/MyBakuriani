@@ -14,11 +14,13 @@ export async function GET(_req: Request, ctx: RouteContext) {
   if (!id) return Response.json({ error: "id required" }, { status: 400 });
 
   const db = createServiceClient();
-  const [{ data, error }, { data: stats, error: statsError }] =
+  const [{ data, error, count }, { data: stats, error: statsError }] =
     await Promise.all([
       db
         .from("transactions")
-        .select("id, amount, type, description, created_at")
+        .select("id, amount, type, description, created_at", {
+          count: "exact",
+        })
         .eq("user_id", id)
         .order("created_at", { ascending: false })
         .limit(200),
@@ -40,6 +42,8 @@ export async function GET(_req: Request, ctx: RouteContext) {
   };
   return Response.json({
     transactions: data ?? [],
+    // The list above stops at 200 rows; the pages say so.
+    total: count ?? null,
     stats: {
       vipCount: Number(tiles.vip_count ?? 0),
       topupCount: Number(tiles.topup_count ?? 0),

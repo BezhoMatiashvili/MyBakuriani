@@ -94,6 +94,7 @@ type Summary = {
     status: string;
   }[];
   issuerComplete: boolean;
+  externalRefunds: number;
 };
 
 const BASE = "/dashboard/admin/finances";
@@ -131,7 +132,6 @@ export default function FinanceDashboardPage() {
     );
   }
 
-  const monthFrom = `${data.today.slice(0, 7)}-01`;
   const { threshold, vat, wallet } = data;
 
   return (
@@ -147,6 +147,18 @@ export default function FinanceDashboardPage() {
         </Notice>
       )}
 
+      {data.externalRefunds > 0 && (
+        <Notice tone="warning">
+          {t("dashboard.externalRefunds", { count: data.externalRefunds })}{" "}
+          <Link
+            href={`${BASE}/refunds?source=keepz_external`}
+            className={noticeLinkClass}
+          >
+            {t("dashboard.viewAll")}
+          </Link>
+        </Notice>
+      )}
+
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard
           label={t("dashboard.thisMonth")}
@@ -155,13 +167,15 @@ export default function FinanceDashboardPage() {
             received: formatMoney(data.month.received),
             refunds: formatMoney(data.month.refunds),
           })}
-          href={`${BASE}/revenue?from=${monthFrom}&to=${data.today}`}
+          // The tax page shows the same figure: cash received less refunds and
+          // adjustments on the day they happen. The journal does not.
+          href={`${BASE}/tax?year=${data.year}`}
         />
         <StatCard
           label={t("dashboard.ytd")}
           value={formatMoney(data.ytd.net)}
           hint={t("dashboard.ytdHint", { year: data.year })}
-          href={`${BASE}/revenue?from=${data.year}-01-01&to=${data.today}`}
+          href={`${BASE}/tax?year=${data.year}`}
         />
         <StatCard
           label={t("dashboard.taxable")}

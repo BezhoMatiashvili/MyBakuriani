@@ -6,7 +6,7 @@ import {
   RELATIVE_LABELS,
   type FormatLocale,
 } from "./format-locale-labels";
-import { groupGePhone } from "./number";
+import { groupGePhone, isForeignPhone } from "./number";
 // Relative, not "@/": e2e specs import this file bare.
 import {
   salePrice,
@@ -147,6 +147,8 @@ export function formatDateRange(
 
 export function formatPhone(phone: string | null | undefined): string {
   if (!phone) return "—";
+  // A foreign number stays as written: 9 digits of it are not Georgian (C56).
+  if (isForeignPhone(phone)) return phone;
   const digits = phone.replace(/\D/g, "");
   if (digits.length === 12 && digits.startsWith("995")) {
     return `+995 ${groupGePhone(digits.slice(3))}`;

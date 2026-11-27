@@ -1,6 +1,7 @@
 import { requireAdmin } from "@/lib/auth/require-admin";
 import { createServiceClient } from "@/lib/supabase/admin";
 import { financeErrorResponse } from "@/lib/finance/server/http";
+import { loadOwnerPayables } from "@/lib/finance/server/data";
 
 export const runtime = "nodejs";
 
@@ -11,10 +12,11 @@ export const runtime = "nodejs";
 export async function GET() {
   const guard = await requireAdmin();
   if (!guard.ok) return guard.response;
-  const { data, error } = await createServiceClient().rpc(
-    "finance_owner_payables",
-  );
-  if (error) return financeErrorResponse(error, "owner payables");
-  const rows = [...(data ?? [])].sort((a, b) => b.outstanding - a.outstanding);
-  return Response.json({ rows });
+  try {
+    const payables = await loadOwnerPayables(createServiceClient());
+    const rows = payables.sort((a, b) => b.outstanding - a.outstanding);
+    return Response.json({ rows });
+  } catch (error) {
+    return financeErrorResponse(error, "owner payables");
+  }
 }

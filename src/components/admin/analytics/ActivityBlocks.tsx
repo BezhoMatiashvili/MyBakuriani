@@ -385,8 +385,9 @@ export function AdsBlock({
         <Skeleton className="mt-4 h-32 rounded-2xl" />
       )}
       <div className="mt-3">
+        {/* This block is paid ads for this period; the page must open so. */}
         <Link
-          href="/dashboard/admin/ad-analytics"
+          href={`/dashboard/admin/ad-analytics?source=ad&from=${query.range.from}&to=${query.range.to}`}
           className="inline-flex min-h-11 items-center gap-1.5 rounded-xl px-1 text-[13px] font-bold text-[#2563EB] hover:underline"
         >
           {t("ads.details")}

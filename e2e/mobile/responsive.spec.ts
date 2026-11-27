@@ -520,7 +520,8 @@ test.describe("Mobile filters and locales", () => {
 
     const trigger = page.getByTestId("search-mobile-location");
     const triggerTextBefore = await trigger.textContent();
-    await listbox.getByRole("option").first().click();
+    // The first option is "all locations"; pick the first zone.
+    await listbox.getByRole("option").nth(1).click();
     await expect(sheet).toBeVisible();
     await page.getByTestId("mobile-location-confirm").click();
     await expect(sheet).toBeHidden();

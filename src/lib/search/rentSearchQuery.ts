@@ -49,6 +49,53 @@ interface SearchParamReader {
   get(name: string): string | null;
 }
 
+// A listing that never stated its rooms, bathrooms or guests counts as one: it
+// still shows when the visitor asks for 1 and is left out from 2 up. Returns the
+// PostgREST or() filter, or null when a plain gte is right.
+export function blankCountsAsOne(
+  column: string,
+  wanted: number,
+): string | null {
+  return wanted <= 1 ? `${column}.gte.${wanted},${column}.is.null` : null;
+}
+
+function isDay(value: string | undefined): value is string {
+  if (!value) return false;
+  const time = Date.parse(`${value}T00:00:00Z`);
+  return (
+    !Number.isNaN(time) && new Date(time).toISOString().slice(0, 10) === value
+  );
+}
+
+// A day a stay can be asked about: this century, so that the nights after it are
+// still dates the database reads ("9999-12-31" is a day, its next one is not).
+export function isStayDay(value: string | undefined): value is string {
+  return isDay(value) && value >= "2000" && value < "2100";
+}
+
+// A search reads every booked row in its range, so the range is bounded: a
+// whole winter season fits, a century-long URL does not.
+export const MAX_SEARCH_NIGHTS = 180;
+
+function addDays(day: string, days: number): string {
+  const date = new Date(`${day}T00:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + days);
+  return date.toISOString().slice(0, 10);
+}
+
+// The nights a dated search asks about, [from, to). A lone check-in is one night.
+export function stayNights(
+  checkIn: string | undefined,
+  checkOut: string | undefined,
+): { from: string; to: string } | null {
+  if (!isStayDay(checkIn)) return null;
+  if (!isDay(checkOut) || checkOut <= checkIn) {
+    return { from: checkIn, to: addDays(checkIn, 1) };
+  }
+  const last = addDays(checkIn, MAX_SEARCH_NIGHTS);
+  return { from: checkIn, to: checkOut < last ? checkOut : last };
+}
+
 function finiteNumber(value: string | null): number | null {
   if (!value) return null;
   const parsed = Number(value);

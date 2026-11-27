@@ -14,10 +14,19 @@ import {
   User,
 } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { isValidGePhone, toLocalGePhone } from "@/lib/utils/number";
+import {
+  isValidPhone,
+  sanitizeGePhone,
+  toLocalGePhone,
+  toStoredPhone,
+} from "@/lib/utils/number";
 import { createClient } from "@/lib/supabase/client";
 import { useAuth } from "@/lib/hooks/useAuth";
 import ChangePasswordCard from "@/components/auth/ChangePasswordCard";
+import DeleteListingDialog, {
+  DeleteListingButton,
+  type DeleteTarget,
+} from "@/components/dashboard/DeleteListingDialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import TimeRangePicker, {
@@ -84,6 +93,7 @@ export default function CleanerParametersPage() {
   const t = useTranslations("CleanerParameters");
   const tShared = useTranslations("DashboardShared");
   const tCreate = useTranslations("CreateShared");
+  const tCommon = useTranslations("Shared");
   const { user } = useAuth();
   const supabase = createClient();
 
@@ -102,6 +112,7 @@ export default function CleanerParametersPage() {
   const [savingServiceId, setSavingServiceId] = useState<string | null>(null);
   const [savedServiceId, setSavedServiceId] = useState<string | null>(null);
   const [serviceSaveError, setServiceSaveError] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<DeleteTarget | null>(null);
 
   const [form, setForm] = useState<FormValues>(EMPTY_FORM);
   const [savedValues, setSavedValues] = useState<FormValues>(EMPTY_FORM);
@@ -288,8 +299,8 @@ export default function CleanerParametersPage() {
     e.preventDefault();
     if (!user) return;
     const invalid = [
-      ...(form.phone && !isValidGePhone(form.phone) ? ["phone"] : []),
-      ...(form.whatsapp && !isValidGePhone(form.whatsapp) ? ["whatsapp"] : []),
+      ...(form.phone && !isValidPhone(form.phone) ? ["phone"] : []),
+      ...(form.whatsapp && !isValidPhone(form.whatsapp) ? ["whatsapp"] : []),
     ];
     if (invalid.length) {
       scrollToFirstInvalid(invalid);
@@ -310,8 +321,8 @@ export default function CleanerParametersPage() {
           first_name: toNullable(form.firstName),
           last_name: toNullable(form.lastName),
           personal_number: toNullable(form.personalNumber),
-          phone: form.phone ? "+995" + form.phone : null,
-          whatsapp: form.whatsapp ? "+995" + form.whatsapp : null,
+          phone: form.phone ? toStoredPhone(form.phone) : null,
+          whatsapp: form.whatsapp ? toStoredPhone(form.whatsapp) : null,
           address: toNullable(form.address),
         },
       });
@@ -496,20 +507,18 @@ export default function CleanerParametersPage() {
               icon={<Phone className="h-4 w-4 text-[#94A3B8]" />}
               loading={loading}
               error={
-                form.phone && !isValidGePhone(form.phone)
+                form.phone && !isValidPhone(form.phone)
                   ? tShared("invalidPhone")
                   : null
               }
+              hint={form.phone ? null : tCommon("foreignPhoneHint")}
             >
               <input
                 type="tel"
-                inputMode="numeric"
+                inputMode="tel"
                 value={form.phone}
                 onChange={(e) =>
-                  setField(
-                    "phone",
-                    e.target.value.replace(/\D/g, "").slice(0, 9),
-                  )
+                  setField("phone", sanitizeGePhone(e.target.value))
                 }
                 placeholder="599 12 34 56"
                 className="h-12 w-full rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] pl-11 pr-4 text-[13px] font-semibold text-[#0F172A] placeholder:text-[#94A3B8] focus:border-[#2563EB] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#2563EB]/10"
@@ -522,20 +531,18 @@ export default function CleanerParametersPage() {
               icon={<MessageCircle className="h-4 w-4 text-[#22C55E]" />}
               loading={loading}
               error={
-                form.whatsapp && !isValidGePhone(form.whatsapp)
+                form.whatsapp && !isValidPhone(form.whatsapp)
                   ? tShared("invalidPhone")
                   : null
               }
+              hint={form.whatsapp ? null : tCommon("foreignPhoneHint")}
             >
               <input
                 type="tel"
-                inputMode="numeric"
+                inputMode="tel"
                 value={form.whatsapp}
                 onChange={(e) =>
-                  setField(
-                    "whatsapp",
-                    e.target.value.replace(/\D/g, "").slice(0, 9),
-                  )
+                  setField("whatsapp", sanitizeGePhone(e.target.value))
                 }
                 placeholder="599 12 34 56"
                 className="h-12 w-full rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] pl-11 pr-4 text-[13px] font-semibold text-[#0F172A] placeholder:text-[#94A3B8] focus:border-[#2563EB] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#2563EB]/10"
@@ -741,6 +748,16 @@ export default function CleanerParametersPage() {
                         {t("workingHoursSaveError")}
                       </p>
                     )}
+                    <DeleteListingButton
+                      className="ml-auto"
+                      onClick={() =>
+                        setDeleteTarget({
+                          kind: "service",
+                          id: service.id,
+                          title: service.title,
+                        })
+                      }
+                    />
                   </div>
                 </div>
               );
@@ -750,6 +767,14 @@ export default function CleanerParametersPage() {
       </motion.section>
 
       <ChangePasswordCard />
+
+      <DeleteListingDialog
+        target={deleteTarget}
+        onClose={() => setDeleteTarget(null)}
+        onDeleted={(id) =>
+          setCleaningServices((prev) => prev.filter((s) => s.id !== id))
+        }
+      />
     </div>
   );
 }
@@ -761,6 +786,7 @@ function ParameterField({
   loading,
   children,
   error,
+  hint,
   fieldKey,
 }: {
   label: string;
@@ -769,6 +795,7 @@ function ParameterField({
   loading: boolean;
   children: React.ReactNode;
   error?: string | null;
+  hint?: string | null;
   /** Scroll anchor for scrollToFirstInvalid. */
   fieldKey?: string;
 }) {
@@ -789,6 +816,9 @@ function ParameterField({
             {children}
           </div>
           {error && <p className="mt-1 text-xs text-[#EF4444]">{error}</p>}
+          {!error && hint && (
+            <p className="mt-1 text-xs text-[#94A3B8]">{hint}</p>
+          )}
         </>
       )}
     </div>

@@ -21,7 +21,11 @@ import {
   previousIsoDate,
   type OccupiedMap,
 } from "@/lib/utils/availability";
-import { isValidGePhone, toLocalGePhone } from "@/lib/utils/number";
+import {
+  isValidPhone,
+  toLocalGePhone,
+  toStoredPhone,
+} from "@/lib/utils/number";
 import type { Tables } from "@/lib/types/database";
 
 const clientListKeys = ["platform", "booking", "social", "direct"] as const;
@@ -116,6 +120,7 @@ export default function AddBookingModal({
 }: AddBookingModalProps) {
   const t = useTranslations("RenterDashboard.modals.addBooking");
   const tShared = useTranslations("DashboardShared");
+  const tCommon = useTranslations("Shared");
 
   const [checkIn, setCheckIn] = useState("");
   const [checkOut, setCheckOut] = useState("");
@@ -219,10 +224,10 @@ export default function AddBookingModal({
     return next ? previousIsoDate(next) : undefined;
   }, [mode, checkIn, occupied]);
 
-  const phoneInvalid = Boolean(guestPhone) && !isValidGePhone(guestPhone);
+  const phoneInvalid = Boolean(guestPhone) && !isValidPhone(guestPhone);
   const isPhoneBlacklisted =
     mode !== "view" &&
-    isValidGePhone(guestPhone) &&
+    isValidPhone(guestPhone) &&
     Boolean(blacklistedPhoneKeys?.has(toLocalGePhone(guestPhone)));
   const totalNumber = amount.trim() === "" ? null : Number(amount);
   const depositNumber =
@@ -244,7 +249,7 @@ export default function AddBookingModal({
     checkOut,
     source,
     guestName,
-    guestPhone: guestPhone ? "+995" + guestPhone : "",
+    guestPhone: guestPhone ? toStoredPhone(guestPhone) : "",
     guestsCount,
     amount,
     depositAmount,
@@ -393,11 +398,16 @@ export default function AddBookingModal({
                         value={guestPhone}
                         onChange={setGuestPhone}
                         error={
-                          guestPhone && !isValidGePhone(guestPhone)
+                          guestPhone && !isValidPhone(guestPhone)
                             ? tShared("invalidPhone")
                             : null
                         }
                       />
+                      {guestPhone.startsWith("+") && (
+                        <p className="mt-1.5 text-[11px] font-semibold text-[#64748B]">
+                          {tCommon("foreignPhoneNoSms")}
+                        </p>
+                      )}
                       {isPhoneBlacklisted && (
                         <p className="mt-1.5 text-[11px] font-semibold text-[#B45309]">
                           {tShared("phoneBlacklistedWarning")}

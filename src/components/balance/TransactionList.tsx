@@ -39,6 +39,15 @@ function isTxType(type: string): type is TxType {
 // (C18, check-contracts); every other `sms_send` row spent a credit.
 const SMS_REFUND_PREFIX = "SMS ვერ მიეწოდა, კრედიტი დაბრუნდა";
 
+/** The credit a `sms_send` row moved (+1 refunded, -1 spent); null for money. */
+export function smsCreditDelta(tx: {
+  type: string;
+  description: string | null;
+}): 1 | -1 | null {
+  if (tx.type !== "sms_send") return null;
+  return tx.description?.startsWith(SMS_REFUND_PREFIX) ? 1 : -1;
+}
+
 /**
  * Wallet transaction history shared by the renter/seller, food and service
  * balance pages. Each row expands to show the stored description, the listing
@@ -84,12 +93,7 @@ export default function TransactionList({
           const listingTitle = tx.reference_id
             ? listingTitles[tx.reference_id]
             : undefined;
-          const smsCredit =
-            tx.type === "sms_send"
-              ? tx.description?.startsWith(SMS_REFUND_PREFIX)
-                ? 1
-                : -1
-              : null;
+          const smsCredit = smsCreditDelta(tx);
           const incoming = smsCredit === null ? tx.amount >= 0 : smsCredit > 0;
           return (
             <div

@@ -813,7 +813,7 @@ export type Database = {
           owner_id: string;
           price: number | null;
           price_unit: string | null;
-          property_id: string;
+          property_id: string | null;
           scheduled_at: string;
           service_title: string | null;
           started_at: string | null;
@@ -831,7 +831,7 @@ export type Database = {
           owner_id: string;
           price?: number | null;
           price_unit?: string | null;
-          property_id: string;
+          property_id?: string | null;
           scheduled_at: string;
           service_title?: string | null;
           started_at?: string | null;
@@ -849,7 +849,7 @@ export type Database = {
           owner_id?: string;
           price?: number | null;
           price_unit?: string | null;
-          property_id?: string;
+          property_id?: string | null;
           scheduled_at?: string;
           service_title?: string | null;
           started_at?: string | null;
@@ -8154,7 +8154,7 @@ export type Database = {
           owner_id: string;
           price: number | null;
           price_unit: string | null;
-          property_id: string;
+          property_id: string | null;
           scheduled_at: string;
           service_title: string | null;
           started_at: string | null;
@@ -8288,6 +8288,15 @@ export type Database = {
         Returns: string;
       };
       dashboard_scope_for_path: { Args: { p_path: string }; Returns: string };
+      delete_listing: {
+        Args: {
+          p_actor_id: string;
+          p_dry_run?: boolean;
+          p_id: string;
+          p_kind: string;
+        };
+        Returns: Json;
+      };
       discard_ownership_document: {
         Args: { p_document_id: string; p_owner_id: string };
         Returns: boolean;
@@ -8566,6 +8575,7 @@ export type Database = {
       increment_views: { Args: { prop_id: string }; Returns: undefined };
       is_admin_user: { Args: never; Returns: boolean };
       is_approved_org_member: { Args: { p_org_id: string }; Returns: boolean };
+      is_foreign_phone: { Args: { p: string }; Returns: boolean };
       issue_manual_booking_sms_consent: {
         Args: {
           p_consent_version: string;
@@ -9263,7 +9273,7 @@ export type Database = {
           owner_id: string;
           price: number | null;
           price_unit: string | null;
-          property_id: string;
+          property_id: string | null;
           scheduled_at: string;
           service_title: string | null;
           started_at: string | null;

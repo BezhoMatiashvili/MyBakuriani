@@ -113,10 +113,6 @@ const sections: { titleKey: string; items: NavItem[] }[] = [
         labelKey: "broadcast",
         href: "/dashboard/admin/broadcast",
       },
-      {
-        labelKey: "promoCodes",
-        href: "/dashboard/admin/promocodes",
-      },
       { labelKey: "signupLinks", href: "/dashboard/admin/signup-links" },
       { labelKey: "freePeriods", href: "/dashboard/admin/free-periods" },
       { labelKey: "banners", href: "/dashboard/admin/banners" },

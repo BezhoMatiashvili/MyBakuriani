@@ -50,8 +50,7 @@ import {
   transitionPlatformCleanerTask,
   type CleaningTaskCleanerDetails,
 } from "@/lib/cleaner/tasks";
-import { normalizeE164Phone } from "@/lib/security";
-import { toGeContactE164 } from "@/lib/utils/number";
+import { toDialE164, toMobileE164 } from "@/lib/utils/number";
 
 type PlatformCleaner =
   Database["public"]["Functions"]["get_platform_cleaners"]["Returns"][number];
@@ -611,9 +610,11 @@ export default function RenterCleanersPage() {
         priceUnit: service?.priceUnit ?? task.price_unit,
       },
       prefill: {
-        propertyId: task.property_id,
+        // Null once the apartment was deleted (C64): the renter picks another,
+        // and the old address must not stay behind for it.
+        propertyId: task.property_id ?? undefined,
         cleaningType: task.cleaning_type,
-        address: task.address ?? undefined,
+        address: task.property_id ? (task.address ?? undefined) : undefined,
         notes: task.notes ?? undefined,
       },
     });
@@ -1258,11 +1259,9 @@ export default function RenterCleanersPage() {
             "in_progress",
             "completed",
           ].includes(task.status ?? "");
-          const phone = contactMayBeVisible
-            ? toGeContactE164(detail?.phone)
-            : null;
+          const phone = contactMayBeVisible ? toDialE164(detail?.phone) : null;
           const whatsapp = contactMayBeVisible
-            ? normalizeE164Phone(detail?.whatsapp)
+            ? toMobileE164(detail?.whatsapp)
             : null;
           const canCancel =
             task.status === "pending" || task.status === "accepted";

@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
+import { ErrorState } from "@/components/admin/finance/ui";
 import { toast } from "sonner";
 import {
   Plus,
@@ -35,6 +36,7 @@ import {
   liftTextFromStatus,
   liftsFaceValue,
 } from "@/lib/status-cards/lifts";
+import { ROAD_CARD_ID } from "@/lib/road-condition/shared";
 
 const LANGS: (keyof LocalizedText)[] = ["ka", "en", "ru"];
 
@@ -143,6 +145,9 @@ export default function AdminStatusCardsPage() {
   // public "updated" date to now even if nothing in them changed.
   const [markedIds, setMarkedIds] = useState<Set<string>>(() => new Set());
   const [loading, setLoading] = useState(true);
+  // A failed load must not open the editor: Save would store its empty list
+  // over the cards visitors see.
+  const [loadFailed, setLoadFailed] = useState(false);
   const [saving, setSaving] = useState(false);
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [search, setSearch] = useState("");
@@ -157,15 +162,24 @@ export default function AdminStatusCardsPage() {
     );
   }, [cards, search]);
 
-  useEffect(() => {
+  const load = useCallback(() => {
+    setLoading(true);
+    setLoadFailed(false);
     fetch("/api/admin/status-cards")
-      .then((r) => r.json())
-      .then((p: { cards?: StatusCard[] } | null) => {
-        if (p?.cards) setCards(p.cards);
+      .then(async (r) => {
+        const p = (await r.json().catch(() => null)) as {
+          cards?: StatusCard[];
+        } | null;
+        if (!r.ok || !Array.isArray(p?.cards)) throw new Error("load");
+        setCards(p.cards);
       })
-      .catch(() => toast.error(t("loadError")))
+      .catch(() => setLoadFailed(true))
       .finally(() => setLoading(false));
-  }, [t]);
+  }, []);
+
+  useEffect(() => {
+    load();
+  }, [load]);
 
   function patchCard(idx: number, patch: Partial<StatusCard>) {
     setCards((prev) =>
@@ -244,6 +258,10 @@ export default function AdminStatusCardsPage() {
         <Loader2 className="size-6 animate-spin text-[#94A3B8]" />
       </div>
     );
+  }
+
+  if (loadFailed) {
+    return <ErrorState message={t("loadError")} onRetry={load} />;
   }
 
   return (
@@ -474,6 +492,13 @@ export default function AdminStatusCardsPage() {
                       {liftsFace && (
                         <p className="mt-1.5 text-xs text-[#64748B]">
                           {t("liftsAutoHint")}
+                        </p>
+                      )}
+                      {/* Live readings replace these two (withWeatherCard,
+                          withLiveRoad): the typed value is the fallback. */}
+                      {(card.id === "weather" || card.id === ROAD_CARD_ID) && (
+                        <p className="mt-1.5 text-xs text-[#64748B]">
+                          {t("liveAutoHint")}
                         </p>
                       )}
                     </div>

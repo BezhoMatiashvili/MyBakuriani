@@ -25,10 +25,11 @@ import { AMENITY_GROUPS, HOSTING_LANGS } from "@/lib/constants/listing-options";
 import { createClient } from "@/lib/supabase/client";
 import { formatSupabaseError } from "@/lib/utils/formatSupabaseError";
 import {
-  isValidGeContactPhone,
-  isValidGePhone,
+  isValidContactPhone,
+  isValidPhone,
   sanitizeCadastralCode,
   sanitizeGePhone,
+  toStoredPhone,
 } from "@/lib/utils/number";
 import {
   useCadastralTaken,
@@ -494,7 +495,7 @@ function CreateRentalPageInner() {
         });
       }
     } else if (s === 4) {
-      if (!isValidGeContactPhone(phone))
+      if (!isValidContactPhone(phone))
         errs.push({
           key: "phone",
           message: phone ? tShared("invalidContactPhone") : t("phoneRequired"),
@@ -545,7 +546,7 @@ function CreateRentalPageInner() {
         throw new Error(t("specifyMeals"));
       }
 
-      if (!isValidGeContactPhone(phone)) {
+      if (!isValidContactPhone(phone)) {
         throw new Error(
           phone ? tShared("invalidContactPhone") : t("phoneRequired"),
         );
@@ -597,8 +598,8 @@ function CreateRentalPageInner() {
         },
         price_per_night: priceNum,
         min_booking_days: minBookingNum,
-        phone: phone ? `+995${phone}` : null,
-        whatsapp: whatsapp ? `+995${whatsapp}` : null,
+        phone: phone ? toStoredPhone(phone) : null,
+        whatsapp: whatsapp ? toStoredPhone(whatsapp) : null,
         ...(hotel && { hotel_stars: hotelStars, hotel_rooms: hotel.rooms }),
         ...(!hotel &&
           loadedTypeRef.current === "hotel" && {
@@ -1287,7 +1288,7 @@ function CreateRentalPageInner() {
                         onChange={setPhone}
                         allowLandline
                         error={
-                          phone && !isValidGeContactPhone(phone)
+                          phone && !isValidContactPhone(phone)
                             ? tShared("invalidContactPhone")
                             : invalidFields.has("phone")
                               ? t("phoneRequired")
@@ -1303,7 +1304,7 @@ function CreateRentalPageInner() {
                         value={whatsapp}
                         onChange={setWhatsapp}
                         error={
-                          whatsapp && !isValidGePhone(whatsapp)
+                          whatsapp && !isValidPhone(whatsapp)
                             ? tShared("invalidPhone")
                             : null
                         }

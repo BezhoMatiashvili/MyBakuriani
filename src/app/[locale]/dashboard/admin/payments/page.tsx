@@ -7,7 +7,8 @@ import { toast } from "sonner";
 import Modal from "@/components/shared/Modal";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Link } from "@/i18n/navigation";
-import { formatDateTime } from "@/lib/utils/format";
+import { ErrorState } from "@/components/admin/finance/ui";
+import { useDayTimeFormat } from "@/components/admin/statuses/shared";
 import { gelToTetri } from "@/lib/payments/keepz/amount";
 
 type Refund = {
@@ -45,8 +46,6 @@ const VIEWS: View[] = ["all", "review", "refunds"];
 const ADMIN_RESOLVABLE = ["requested", "unknown"];
 
 const gel = (value: number) => `${value.toFixed(2)} ₾`;
-const when = (value: string | null) =>
-  value ? formatDateTime(new Date(value)) : "—";
 
 const STATUS_STYLE: Record<string, string> = {
   succeeded: "bg-[#DCFCE7] text-[#15803D]",
@@ -70,6 +69,9 @@ export default function AdminPaymentsPage() {
   const [pageSize, setPageSize] = useState(50);
   const [payments, setPayments] = useState<AdminPayment[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
+  // Tbilisi time, whatever the browser's zone.
+  const when = useDayTimeFormat();
   const [busyId, setBusyId] = useState<string | null>(null);
   const [refundFor, setRefundFor] = useState<AdminPayment | null>(null);
   const [refundAmount, setRefundAmount] = useState("");
@@ -81,6 +83,7 @@ export default function AdminPaymentsPage() {
 
   const load = useCallback(async () => {
     setLoading(true);
+    setLoadFailed(false);
     const response = await fetch(
       `/api/admin/payments?view=${view}&page=${page}`,
       { cache: "no-store" },
@@ -89,6 +92,7 @@ export default function AdminPaymentsPage() {
     if (!response?.ok || !payload) {
       toast.error(t("loadError"));
       setPayments([]);
+      setLoadFailed(true);
     } else {
       setPayments(payload.payments ?? []);
       setTotal(payload.total ?? 0);
@@ -214,6 +218,8 @@ export default function AdminPaymentsPage() {
             <Skeleton key={i} className="h-28 w-full rounded-2xl" />
           ))}
         </div>
+      ) : loadFailed ? (
+        <ErrorState message={t("loadError")} onRetry={() => void load()} />
       ) : payments.length === 0 ? (
         <p className="rounded-2xl border border-dashed border-[#E2E8F0] p-10 text-center text-[14px] text-[#94A3B8]">
           {t("empty")}

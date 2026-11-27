@@ -1,6 +1,7 @@
-// The admin's hand-kept lifts card, which visitors see only while MTA's live
-// feed fails (src/lib/ski-lifts, since 2026-11-14): the admin marks each lift
-// ღია (ok) or დაკეტილი (closed) with its status. Until 2026-10-05 that status only colored
+// The admin's hand-kept lifts card. Visitors no longer see its lifts or date:
+// MTA's feed replaces them, and while it fails the card says the data is
+// unavailable (src/lib/ski-lifts). In the admin editor the admin marks each
+// lift ღია (ok) or დაკეტილი (closed) with its status. Until 2026-10-05 that status only colored
 // a dot, while the card face ("3/5 ღია") and each lift's text were separate
 // free-text fields, so closing a lift changed nothing a visitor could read.
 // Now the status decides both. Applied on every public read (server.ts) and by

@@ -22,9 +22,10 @@ import { useActiveZones } from "@/lib/zones/client";
 import { createClient } from "@/lib/supabase/client";
 import { formatSupabaseError } from "@/lib/utils/formatSupabaseError";
 import {
-  isValidGeContactPhone,
-  isValidGePhone,
+  isValidContactPhone,
+  isValidPhone,
   sanitizeGePhone,
+  toStoredPhone,
 } from "@/lib/utils/number";
 import { SkierLoader } from "@/components/shared/SkierLoader";
 import { scrollToField } from "@/lib/forms/scroll-to-error";
@@ -312,7 +313,7 @@ function CreateEntertainmentPageInner() {
     description.trim().length > 0,
     price.trim().length > 0,
     photos.length > 0,
-    isValidGeContactPhone(phone),
+    isValidContactPhone(phone),
   ].filter(Boolean).length;
   const progressPercent = Math.max(10, Math.round((requiredFilled / 5) * 100));
 
@@ -326,7 +327,7 @@ function CreateEntertainmentPageInner() {
       errs.push({ key: "photos", message: tShared("uploadMinOnePhoto") });
     if (!phone.trim())
       errs.push({ key: "phone", message: tShared("enterPhone") });
-    else if (!isValidGeContactPhone(phone))
+    else if (!isValidContactPhone(phone))
       errs.push({ key: "phone", message: tShared("invalidContactPhone") });
     return errs;
   }
@@ -384,8 +385,8 @@ function CreateEntertainmentPageInner() {
         location: [zone, exactLocation.trim()].filter(Boolean).join(" • "),
         coords: coords ?? null,
         photos,
-        phone: phone ? `+995${phone}` : null,
-        whatsapp: whatsapp ? `+995${whatsapp}` : null,
+        phone: phone ? toStoredPhone(phone) : null,
+        whatsapp: whatsapp ? toStoredPhone(whatsapp) : null,
       };
 
       if (editId) {
@@ -630,7 +631,7 @@ function CreateEntertainmentPageInner() {
               onChange={setPhone}
               allowLandline
               error={
-                phone && !isValidGeContactPhone(phone)
+                phone && !isValidContactPhone(phone)
                   ? tShared("invalidContactPhone")
                   : invalidFields.has("phone")
                     ? tShared("enterPhone")
@@ -643,7 +644,7 @@ function CreateEntertainmentPageInner() {
               value={whatsapp}
               onChange={setWhatsapp}
               error={
-                whatsapp && !isValidGePhone(whatsapp)
+                whatsapp && !isValidPhone(whatsapp)
                   ? tShared("invalidPhone")
                   : null
               }

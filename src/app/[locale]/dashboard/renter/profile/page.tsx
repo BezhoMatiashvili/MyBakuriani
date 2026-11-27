@@ -9,6 +9,7 @@ import { useAuth } from "@/lib/hooks/useAuth";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { Tables } from "@/lib/types/database";
 import { updateSelfServiceProfile } from "@/lib/self-service/client";
+import { toMobileE164 } from "@/lib/utils/number";
 import ChangePasswordCard from "@/components/auth/ChangePasswordCard";
 
 export default function RenterSettingsPage() {
@@ -64,8 +65,9 @@ export default function RenterSettingsPage() {
 
   const handleSave = useCallback(async () => {
     if (!user) return;
-    const normalizedPhone = phone.replace(/\s+/g, "");
-    if (!normalizedPhone || !/^\+9955\d{8}$/.test(normalizedPhone)) {
+    // A Georgian mobile or a foreign "+…" number (C56).
+    const normalizedPhone = toMobileE164(phone);
+    if (!normalizedPhone) {
       setErrorMsg(t("phoneError"));
       return;
     }

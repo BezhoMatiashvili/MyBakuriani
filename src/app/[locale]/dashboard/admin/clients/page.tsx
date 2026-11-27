@@ -2,7 +2,7 @@
 
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { useLocale, useTranslations } from "next-intl";
+import { useTranslations } from "next-intl";
 import {
   Ban,
   Download,
@@ -13,11 +13,12 @@ import {
   UserRound,
   X,
 } from "lucide-react";
-import { toast } from "sonner";
 import { Skeleton } from "@/components/ui/skeleton";
 import { AuditTimeline } from "@/components/admin/AuditTimeline";
 import { ClientGiftModal } from "@/components/admin/ClientGiftModal";
 import { AdminSearchInput } from "@/components/admin/AdminSearchInput";
+import { ErrorState } from "@/components/admin/finance/ui";
+import { smsCreditDelta } from "@/components/balance/TransactionList";
 import { ClientFiltersPanel } from "@/components/admin/ClientFiltersPanel";
 import {
   MembershipStatePill,
@@ -26,7 +27,8 @@ import {
   useStatusQuery,
 } from "@/components/admin/statuses/shared";
 import { Link } from "@/i18n/navigation";
-import { formatPhone, formatPrice } from "@/lib/utils/format";
+import { formatPhone } from "@/lib/utils/format";
+import { formatMoney } from "@/lib/finance/money";
 import {
   COMPANY_STATES,
   MEMBERSHIP_STATES,
@@ -93,20 +95,10 @@ function ClientsPageContent() {
   const t = useTranslations("AdminClients");
   const tShared = useTranslations("AdminShared");
   const tLogs = useTranslations("AdminLogs");
-  const locale = useLocale();
   const searchParams = useSearchParams();
   const [search, setSearch] = useState(() => searchParams.get("q") ?? "");
-  const txDateFormatter = useMemo(
-    () =>
-      new Intl.DateTimeFormat(locale, {
-        day: "numeric",
-        month: "short",
-        year: "numeric",
-      }),
-    [locale],
-  );
-  // Registration and last sign-in as Tbilisi days (bundled date-fns locales:
-  // Chrome's Intl has no Georgian month names).
+  // Registration, last sign-in and transactions as Tbilisi days (bundled
+  // date-fns locales: Chrome's Intl has no Georgian month names).
   const formatDay = useDayFormat();
   const query = useStatusQuery();
   const filters = useMemo(
@@ -117,6 +109,9 @@ function ClientsPageContent() {
   // One clock for every "last sign-in" window, set when the list loads.
   const [now, setNow] = useState(() => Date.now());
   const [loading, setLoading] = useState(true);
+  // A failed load is an error, never "0 clients".
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [reload, setReload] = useState(0);
   const [profiles, setProfiles] = useState<ProfileWithCounts[]>([]);
   const searched = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -146,6 +141,10 @@ function ClientsPageContent() {
     topupCount: number;
     ltv: number;
   } | null>(null);
+  // How many transactions the client has in all; `txns` holds the newest 200.
+  const [txTotal, setTxTotal] = useState<number | null>(null);
+  const [txFailed, setTxFailed] = useState(false);
+  const [txReload, setTxReload] = useState(0);
   const [bonusProfile, setBonusProfile] = useState<ProfileWithCounts | null>(
     null,
   );
@@ -154,6 +153,8 @@ function ClientsPageContent() {
   // downloading profiles and balances separately.
   useEffect(() => {
     let cancelled = false;
+    setLoading(true);
+    setLoadFailed(false);
     fetch("/api/admin/clients")
       .then((res) => (res.ok ? res.json() : null))
       .then((payload: { clients?: ProfileWithCounts[] } | null) => {
@@ -164,11 +165,11 @@ function ClientsPageContent() {
         } else {
           // Surface failures (e.g. RPC missing) instead of a silently
           // empty directory that looks like data loss.
-          toast.error(tShared("loadFailed"));
+          setLoadFailed(true);
         }
       })
       .catch(() => {
-        if (!cancelled) toast.error(tShared("loadFailed"));
+        if (!cancelled) setLoadFailed(true);
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -176,8 +177,7 @@ function ClientsPageContent() {
     return () => {
       cancelled = true;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [reload]);
 
   // Real transaction history for the details modal (admin-only API; the
   // browser client can't read other users' transactions through RLS).
@@ -186,6 +186,8 @@ function ClientsPageContent() {
     let cancelled = false;
     setTxns(null);
     setTxStats(null);
+    setTxTotal(null);
+    setTxFailed(false);
     fetch(`/api/admin/clients/${selectedProfile.id}/transactions`, {
       cache: "no-store",
     })
@@ -194,23 +196,28 @@ function ClientsPageContent() {
         (
           payload: {
             transactions?: Txn[];
+            total?: number | null;
             stats?: { vipCount: number; topupCount: number; ltv: number };
           } | null,
         ) => {
           if (cancelled) return;
-          setTxns(payload?.transactions ?? []);
-          setTxStats(payload?.stats ?? { vipCount: 0, topupCount: 0, ltv: 0 });
+          // A failed read is not "no transactions" and a 0 ₾ lifetime value.
+          if (!payload?.transactions || !payload.stats) {
+            setTxFailed(true);
+            return;
+          }
+          setTxns(payload.transactions);
+          setTxTotal(payload.total ?? null);
+          setTxStats(payload.stats);
         },
       )
       .catch(() => {
-        if (cancelled) return;
-        setTxns([]);
-        setTxStats({ vipCount: 0, topupCount: 0, ltv: 0 });
+        if (!cancelled) setTxFailed(true);
       });
     return () => {
       cancelled = true;
     };
-  }, [selectedProfile]);
+  }, [selectedProfile, txReload]);
 
   return (
     <div className="mx-auto w-full max-w-[1280px] space-y-6 pb-10">
@@ -223,8 +230,12 @@ function ClientsPageContent() {
             {t("subtitle")}
           </p>
           <p className="mt-1 text-[13px] font-bold text-[#2563EB]">
-            {loading ? "…" : t("totalCount", { count: profiles.length })}
-            {!loading && narrowed
+            {loading
+              ? "…"
+              : loadFailed
+                ? "—"
+                : t("totalCount", { count: profiles.length })}
+            {!loading && !loadFailed && narrowed
               ? ` · ${t("filteredCount", { count: filtered.length })}`
               : null}
           </p>
@@ -243,6 +254,13 @@ function ClientsPageContent() {
         onChange={setSearch}
         placeholder={t("searchPlaceholder")}
       />
+
+      {loadFailed ? (
+        <ErrorState
+          message={tShared("loadFailed")}
+          onRetry={() => setReload((n) => n + 1)}
+        />
+      ) : null}
 
       <ClientFiltersPanel
         rows={searched}
@@ -274,7 +292,7 @@ function ClientsPageContent() {
                 <Skeleton key={idx} className="h-24 w-full rounded-xl" />
               ))}
             </div>
-          ) : filtered.length === 0 ? (
+          ) : loadFailed ? null : filtered.length === 0 ? (
             <p className="px-6 py-10 text-center text-sm font-medium text-[#64748B]">
               {t("searchEmpty")}
             </p>
@@ -332,7 +350,7 @@ function ClientsPageContent() {
                   </div>
                   <p className="text-[12px] font-semibold leading-[16px] text-[#64748B]">
                     {tShared("balanceLabel", {
-                      amount: formatPrice(profile.balance_amount),
+                      amount: formatMoney(profile.balance_amount),
                     })}
                   </p>
                 </div>
@@ -424,7 +442,9 @@ function ClientsPageContent() {
                     {t("vipUsage")}
                   </p>
                   <div className="mt-1 text-[28px] font-black leading-7 text-[#1E293B]">
-                    {txStats ? (
+                    {txFailed ? (
+                      "—"
+                    ) : txStats ? (
                       tShared("timesCount", { count: txStats.vipCount })
                     ) : (
                       <Skeleton className="h-7 w-16" />
@@ -436,7 +456,9 @@ function ClientsPageContent() {
                     {t("topups")}
                   </p>
                   <div className="mt-1 text-[28px] font-black leading-7 text-[#1E293B]">
-                    {txStats ? (
+                    {txFailed ? (
+                      "—"
+                    ) : txStats ? (
                       tShared("timesCount", { count: txStats.topupCount })
                     ) : (
                       <Skeleton className="h-7 w-16" />
@@ -448,8 +470,10 @@ function ClientsPageContent() {
                     {t("ltv")}
                   </p>
                   <div className="mt-1 text-[28px] font-black leading-7 text-[#1E293B]">
-                    {txStats ? (
-                      `${txStats.ltv.toFixed(2)} ₾`
+                    {txFailed ? (
+                      "—"
+                    ) : txStats ? (
+                      formatMoney(txStats.ltv)
                     ) : (
                       <Skeleton className="h-7 w-20" />
                     )}
@@ -462,9 +486,24 @@ function ClientsPageContent() {
                   <h3 className="text-[13px] font-black uppercase tracking-[1.3px] text-[#64748B]">
                     {t("txHistory")}
                   </h3>
+                  {txns && txTotal !== null && txTotal > txns.length ? (
+                    <p className="mt-1 text-[12px] font-medium text-[#94A3B8]">
+                      {tShared("showingOf", {
+                        shown: txns.length,
+                        total: txTotal,
+                      })}
+                    </p>
+                  ) : null}
                 </div>
                 <div className="max-h-[195px] overflow-x-auto overflow-y-auto">
-                  {txns === null ? (
+                  {txFailed ? (
+                    <div className="bg-white p-4">
+                      <ErrorState
+                        message={tShared("loadFailed")}
+                        onRetry={() => setTxReload((n) => n + 1)}
+                      />
+                    </div>
+                  ) : txns === null ? (
                     <div className="space-y-2 bg-white p-6">
                       {Array.from({ length: 3 }).map((_, idx) => (
                         <Skeleton key={idx} className="h-8 w-full rounded-lg" />
@@ -492,16 +531,16 @@ function ClientsPageContent() {
                       <tbody className="bg-white">
                         {txns.map((tx) => {
                           const amount = Number(tx.amount);
-                          const isPositive = amount >= 0;
+                          const credit = smsCreditDelta(tx);
+                          const isPositive =
+                            credit === null ? amount >= 0 : credit > 0;
                           return (
                             <tr
                               key={tx.id}
                               className="border-t border-[#F1F5F9]"
                             >
                               <td className="px-6 py-[17px] text-[13px] font-bold text-[#475569]">
-                                {txDateFormatter.format(
-                                  new Date(tx.created_at),
-                                )}
+                                {formatDay(tx.created_at)}
                               </td>
                               <td className="px-6 py-[17px] text-[13px] font-medium text-[#334155]">
                                 {tx.description ?? t(`txTypes.${tx.type}`)}
@@ -514,7 +553,9 @@ function ClientsPageContent() {
                                 }`}
                               >
                                 {isPositive ? "+ " : "- "}
-                                {Math.abs(amount).toFixed(2)} ₾
+                                {credit === null
+                                  ? `${Math.abs(amount).toFixed(2)} ₾`
+                                  : "1 SMS"}
                               </td>
                             </tr>
                           );

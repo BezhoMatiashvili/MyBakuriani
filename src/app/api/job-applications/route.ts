@@ -8,7 +8,7 @@ import {
   getClientIp,
 } from "@/lib/rateLimit";
 import { isUuid } from "@/lib/utils/uuid";
-import { normalizeE164Phone } from "@/lib/security";
+import { toMobileE164 } from "@/lib/utils/number";
 import {
   CV_CONTENT_TYPES,
   MAX_CV_BYTES,
@@ -97,7 +97,7 @@ export async function POST(req: NextRequest) {
   const submission = await readSubmission(req);
   const body = submission?.body ?? null;
   const cv = submission?.cv ?? null;
-  const phone = normalizeE164Phone(body?.phone);
+  const phone = toMobileE164(body?.phone);
   // Every field the insert below calls a string method on is type-checked
   // here: a TypeError there would come after the CV upload, skip its cleanup
   // and leave an orphaned file.

@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   AlertTriangle,
+  Archive,
   Check,
   ChevronDown,
   Eye,
@@ -13,11 +14,14 @@ import {
   Pause,
   Play,
   Sparkles,
-  Trash2,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Skeleton } from "@/components/ui/skeleton";
 import ListingAuditPanel from "@/components/admin/ListingAuditPanel";
+import DeleteListingDialog, {
+  DeleteListingButton,
+  type DeleteTarget,
+} from "@/components/dashboard/DeleteListingDialog";
 import { AdminSearchInput } from "@/components/admin/AdminSearchInput";
 import { Link } from "@/i18n/navigation";
 import { formatPrice, formatSaleOwnPrice } from "@/lib/utils/format";
@@ -85,6 +89,7 @@ export default function ListingsPage() {
   const [rows, setRows] = useState<ListingRow[]>([]);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<DeleteTarget | null>(null);
   const [search, setSearch] = useState("");
   // One silent auto-retry per failure: transient auth/network hiccups (e.g.
   // Supabase 522s make requireAdmin briefly return 401) shouldn't strand the
@@ -472,11 +477,26 @@ export default function ListingsPage() {
                           setStatus(row.id, row.kind, "draft");
                         }}
                         disabled={isBusy}
-                        className="inline-flex h-9 min-h-[36px] w-9 items-center justify-center rounded-xl border border-[#FECACA] bg-[#FEF2F2] text-[#DC2626] disabled:opacity-50"
+                        className="inline-flex h-9 min-h-[36px] w-9 items-center justify-center rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] text-[#475569] disabled:opacity-50"
                         aria-label={t("moveToDraft")}
+                        title={t("moveToDraft")}
                       >
-                        <Trash2 className="h-3 w-3" />
+                        <Archive className="h-3 w-3" />
                       </button>
+                      {/* Enter on the button must not also toggle the row. */}
+                      <span onKeyDown={(e) => e.stopPropagation()}>
+                        <DeleteListingButton
+                          className="h-9 min-h-9 w-9 min-w-9 bg-[#FEF2F2] [&_svg]:size-3"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setDeleteTarget({
+                              kind: row.kind,
+                              id: row.id,
+                              title: row.title,
+                            });
+                          }}
+                        />
+                      </span>
                     </div>
                   </div>
                   <AnimatePresence initial={false}>
@@ -507,6 +527,15 @@ export default function ListingsPage() {
           )}
         </div>
       </div>
+
+      <DeleteListingDialog
+        target={deleteTarget}
+        onClose={() => setDeleteTarget(null)}
+        onDeleted={(id) => {
+          setRows((prev) => prev.filter((r) => r.id !== id));
+          setExpandedId((current) => (current === id ? null : current));
+        }}
+      />
     </div>
   );
 }

@@ -1,0 +1,5 @@
+[mcp_servers.supabase-prod]
+url = "https://mcp.supabase.com/mcp?project_ref=wlkmyxyaocvgqomrrbfs"
+
+[mcp_servers.supabase-staging]
+url = "https://mcp.supabase.com/mcp?project_ref=laxwtegxpemuuyxluqsi"

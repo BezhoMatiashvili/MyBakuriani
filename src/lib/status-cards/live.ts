@@ -1,7 +1,11 @@
 import "server-only";
 import { withTimeout } from "@/lib/with-timeout";
 import { getRoadCondition, withLiveRoad } from "@/lib/road-condition/server";
-import { getSkiLifts, withLiveLifts } from "@/lib/ski-lifts/server";
+import {
+  getSkiLifts,
+  lastSkiLiftsReading,
+  withLiveLifts,
+} from "@/lib/ski-lifts/server";
 import { getBakurianiWeather, withLiveWeather } from "@/lib/weather/server";
 import { getStatusCards } from "./server";
 import { DEFAULT_STATUS_CARDS, type StatusCard } from "./types";
@@ -13,13 +17,14 @@ import { DEFAULT_STATUS_CARDS, type StatusCard } from "./types";
 // the home page showed the live reading, so pressing Search swapped the
 // weather card.
 //
-// Each live source falls back to the admin card when its read failed, timed
+// Weather and road fall back to the admin card when their read failed, timed
 // out, or is still unknown (null). `timeoutMs` bounds every read so a stalled
-// provider yields the admin card instead of holding the page.
+// provider never holds the page.
 //
 // The lifts come from MTA's feed (src/lib/ski-lifts, since 2026-11-14), with
-// the date MTA last verified a lift. The lifts the admin keeps by hand (and
-// the admin's date) show only while that feed is down, stale or unreadable.
+// the time we read it. They have no admin fallback: a read that outlasts
+// `timeoutMs` yields the last good reading, and without a current one the card
+// says the data is unavailable.
 export async function getLiveStatusCards(
   timeoutMs: number,
 ): Promise<StatusCard[]> {
@@ -27,7 +32,7 @@ export async function getLiveStatusCards(
     withTimeout(getStatusCards(), timeoutMs, DEFAULT_STATUS_CARDS),
     withTimeout(getBakurianiWeather(), timeoutMs, null),
     withTimeout(getRoadCondition(), timeoutMs, null),
-    withTimeout(getSkiLifts(), timeoutMs, null),
+    withTimeout(getSkiLifts(), timeoutMs, lastSkiLiftsReading()),
   ]);
 
   return withLiveLifts(

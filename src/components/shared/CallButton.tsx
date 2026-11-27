@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { trackContactClick } from "@/lib/contact-tracking";
 import { trackGa } from "@/lib/ga/track";
-import { toGeContactE164 } from "@/lib/utils/number";
+import { toDialE164 } from "@/lib/utils/number";
 import { getTurnstileToken } from "@/lib/turnstile-client";
 
 interface CallButtonProps {
@@ -52,7 +52,7 @@ export function CallButton({
     className,
   );
 
-  const normalizedPhone = toGeContactE164(resolvedPhone ?? phone);
+  const normalizedPhone = toDialE164(resolvedPhone ?? phone);
 
   const revealContact = useCallback(async () => {
     const kind = propertyId ? "property" : serviceId ? "service" : null;
@@ -78,7 +78,7 @@ export function CallButton({
         return;
       }
       const result = (await response.json()) as { phone?: string | null };
-      const resolved = toGeContactE164(result.phone);
+      const resolved = toDialE164(result.phone);
       if (!resolved) {
         setRevealFailed(true);
         return;

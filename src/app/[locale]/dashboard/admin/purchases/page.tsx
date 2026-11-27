@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useLocale, useTranslations } from "next-intl";
+import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { AdminSearchInput } from "@/components/admin/AdminSearchInput";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -13,7 +13,8 @@ import {
   type PurchaseService,
 } from "@/lib/admin-purchases";
 import { formatMoney } from "@/lib/finance/money";
-import { formatDateTime, formatPhone } from "@/lib/utils/format";
+import { formatPhone } from "@/lib/utils/format";
+import { useDayTimeFormat } from "@/components/admin/statuses/shared";
 
 type Totals = {
   purchases: number;
@@ -78,7 +79,6 @@ export default function AdminPurchasesPage() {
   const t = useTranslations("AdminPurchases");
   const tStatus = useTranslations("AdminStatuses.periodStatuses");
   const tNav = useTranslations("DashboardSidebar.nav");
-  const locale = useLocale();
   const [period, setPeriod] = useState<PurchasePeriod>("month");
   const [service, setService] = useState<PurchaseService | null>(null);
   const [search, setSearch] = useState("");
@@ -115,7 +115,8 @@ export default function AdminPurchasesPage() {
     };
   }, [period, service, query, page, t]);
 
-  const when = (value: string) => formatDateTime(value, locale);
+  // Tbilisi time, whatever the browser's zone.
+  const when = useDayTimeFormat();
   const serviceLabel = (value: string) =>
     t.has(`services.${value}`) ? t(`services.${value}`) : value;
   const customerName = (id: string | null, name: string | null) =>

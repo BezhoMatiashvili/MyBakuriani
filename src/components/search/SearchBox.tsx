@@ -132,6 +132,8 @@ interface SearchBoxProps {
   showGuests?: boolean;
   zones: Zone[];
   advancedFilters?: RentAdvancedFilters;
+  /** Sale listings state no nightly price, guests or amenities. */
+  sale?: boolean;
 }
 
 // ─── Filter constants ────────────────────────────────────────────────
@@ -245,8 +247,10 @@ export function SearchBox({
   showGuests = false,
   zones,
   advancedFilters,
+  sale = false,
 }: SearchBoxProps) {
   const t = useTranslations("SearchBox");
+  const tZones = useTranslations("Zones");
   const locale = useLocale();
   const dateFnsLocale = getDateFnsLocale(locale);
   const isLandingCompact = phoneLayout === "landing-compact";
@@ -489,6 +493,21 @@ export function SearchBox({
     setFilters((prev) => ({ ...prev, capacity: next === "" ? null : next }));
   };
 
+  // The panel's capacity chip and `guests` are one value: without this the main
+  // Search button drops a chip picked in the panel.
+  const changeFilters = (next: FilterState) => {
+    if (next.capacity !== filters.capacity) setGuests(next.capacity ?? "");
+    setFilters(next);
+  };
+
+  // The zone's name in the visitor's language; the value stays name_ka.
+  const zoneLabel = (nameKa: string) => {
+    const zone = zones.find((z) => z.name_ka === nameKa);
+    return zone && TRANSLATED_ZONE_SLUGS.has(zone.slug)
+      ? tZones(`${zone.slug}.name`)
+      : nameKa;
+  };
+
   const handleApplyFilters = () => applyFilters(filters);
   const handleApplyFilterDraft = () => {
     if (!filterDraft) return;
@@ -642,7 +661,7 @@ export function SearchBox({
                   isLandingCompact && !location && "max-sm:text-[#64748B]",
                 )}
               >
-                {location || t("locationPlaceholder")}
+                {location ? zoneLabel(location) : t("locationPlaceholder")}
               </span>
             </span>
             <ChevronDown
@@ -858,7 +877,7 @@ export function SearchBox({
                   : "text-[#94A3B8]",
             )}
           >
-            {location || t("zones.didveli")}
+            {location ? zoneLabel(location) : t("locationPlaceholder")}
             <ChevronDown
               className={cn(
                 "size-4 shrink-0",
@@ -1126,6 +1145,7 @@ export function SearchBox({
                   }
                   mobile
                   sheet
+                  saleMode={sale}
                 />
               )}
               {/* Parity with the desktop filters dropdown, which pairs the same
@@ -1207,10 +1227,11 @@ export function SearchBox({
         const filtersPanel = activeDropdown === "filters" && (
           <FiltersDropdown
             filters={filters}
-            onChange={setFilters}
+            onChange={changeFilters}
             onApply={handleApplyFilters}
-            onClear={() => setFilters(DEFAULT_FILTERS)}
+            onClear={() => changeFilters(DEFAULT_FILTERS)}
             inline={filtersReady}
+            saleMode={sale}
           />
         );
         const filtersContent = filtersPanel
@@ -1346,6 +1367,26 @@ function LocationDropdown({
             : "absolute left-0 top-full z-50 mt-2 w-[calc(100vw-2rem)] md:w-[480px]",
       )}
     >
+      {/* The way back from a picked zone to all of Bakuriani. */}
+      <button
+        type="button"
+        role="option"
+        aria-selected={location === ""}
+        onClick={() => onSelect("")}
+        data-testid="search-any-location"
+        className={cn(
+          "flex min-h-16 w-full items-center gap-3 rounded-xl px-3 py-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#93C5FD] sm:px-4",
+          location === "" ? "bg-[#F1F5F9]" : "hover:bg-[#F8FAFC]",
+        )}
+      >
+        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#F1F5F9]">
+          <MapPin className="size-5 text-[#64748B]" />
+        </div>
+        <div className="min-w-0 flex-1 text-[14px] font-bold leading-5 text-[#1E293B]">
+          {t("anyLocation")}
+        </div>
+        {location === "" && <Check className="size-5 text-[#2563EB]" />}
+      </button>
       {zones.map((zone) => {
         const isSelected = location === zone.name_ka;
         return (
@@ -1391,6 +1432,7 @@ function FiltersDropdown({
   mobile,
   inline,
   sheet,
+  saleMode,
 }: {
   filters: FilterState;
   onChange: (f: FilterState) => void;
@@ -1399,6 +1441,8 @@ function FiltersDropdown({
   mobile?: boolean;
   inline?: boolean;
   sheet?: boolean;
+  /** Hides the controls a sale listing cannot answer. */
+  saleMode?: boolean;
 }) {
   const t = useTranslations("SearchBox");
   const tOpts = useTranslations("ListingOptions");
@@ -1442,12 +1486,13 @@ function FiltersDropdown({
     else setPriceMaxInput(raw);
     if (!raw) return;
     const parsed = Number(raw);
-    if (!Number.isFinite(parsed)) return;
-    const value =
+    // Only a value that already fits applies while typing. Clamping each
+    // keystroke turned a typed "250" (minimum 100) into 1000; blur clamps.
+    const fits =
       key === "priceMin"
-        ? Math.max(RENT_PRICE_MIN, Math.min(parsed, filters.priceMax - 1))
-        : Math.min(RENT_PRICE_MAX, Math.max(parsed, filters.priceMin + 1));
-    updateFilter(key, value);
+        ? parsed >= RENT_PRICE_MIN && parsed < filters.priceMax
+        : parsed > filters.priceMin && parsed <= RENT_PRICE_MAX;
+    if (fits) updateFilter(key, parsed);
   };
 
   const normalizePriceInput = (key: "priceMin" | "priceMax", raw: string) => {
@@ -1506,81 +1551,83 @@ function FiltersDropdown({
         {/* ── Left column ── */}
         <div className={cn("flex flex-col", mobile ? "gap-5" : "gap-6")}>
           {/* Price range */}
-          <div>
-            <span className="text-[11px] font-extrabold uppercase tracking-[0.5px] text-[#64748B]">
-              {t("pricePerNight")}
-            </span>
-            <div className="mt-4">
-              <div className="relative h-11">
-                <div className="absolute left-0 right-0 top-1/2 h-1 -translate-y-1/2 rounded-full bg-[#F1F5F9]" />
-                <div
-                  className="absolute top-1/2 h-1 -translate-y-1/2 rounded-full bg-[#2563EB]"
-                  style={{
-                    left: `${((filters.priceMin - 0) / 1000) * 100}%`,
-                    right: `${100 - ((filters.priceMax - 0) / 1000) * 100}%`,
-                  }}
-                />
-                <input
-                  type="range"
-                  min={0}
-                  max={1000}
-                  value={filters.priceMin}
-                  aria-label={t("minimumPrice")}
-                  onChange={(e) => {
-                    const val = Number(e.target.value);
-                    if (val < filters.priceMax) updateFilter("priceMin", val);
-                  }}
-                  className="pointer-events-none absolute left-0 top-0 h-full w-full appearance-none bg-transparent focus-visible:outline-none [&::-webkit-slider-thumb]:pointer-events-auto [&::-webkit-slider-thumb]:h-6 [&::-webkit-slider-thumb]:w-6 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:border-[3px] [&::-webkit-slider-thumb]:border-[#2563EB] [&::-webkit-slider-thumb]:bg-white [&::-webkit-slider-thumb]:shadow-[0px_2px_4px_rgba(0,0,0,0.1)] [&::-moz-range-thumb]:pointer-events-auto [&::-moz-range-thumb]:h-6 [&::-moz-range-thumb]:w-6 [&::-moz-range-thumb]:appearance-none [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-[3px] [&::-moz-range-thumb]:border-[#2563EB] [&::-moz-range-thumb]:bg-white [&::-moz-range-thumb]:shadow-[0px_2px_4px_rgba(0,0,0,0.1)]"
-                />
-                <input
-                  type="range"
-                  min={0}
-                  max={1000}
-                  value={filters.priceMax}
-                  aria-label={t("maximumPrice")}
-                  onChange={(e) => {
-                    const val = Number(e.target.value);
-                    if (val > filters.priceMin) updateFilter("priceMax", val);
-                  }}
-                  className="pointer-events-none absolute left-0 top-0 h-full w-full appearance-none bg-transparent focus-visible:outline-none [&::-webkit-slider-thumb]:pointer-events-auto [&::-webkit-slider-thumb]:h-6 [&::-webkit-slider-thumb]:w-6 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:border-[3px] [&::-webkit-slider-thumb]:border-[#2563EB] [&::-webkit-slider-thumb]:bg-white [&::-webkit-slider-thumb]:shadow-[0px_2px_4px_rgba(0,0,0,0.1)] [&::-moz-range-thumb]:pointer-events-auto [&::-moz-range-thumb]:h-6 [&::-moz-range-thumb]:w-6 [&::-moz-range-thumb]:appearance-none [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-[3px] [&::-moz-range-thumb]:border-[#2563EB] [&::-moz-range-thumb]:bg-white [&::-moz-range-thumb]:shadow-[0px_2px_4px_rgba(0,0,0,0.1)]"
-                />
-              </div>
-              <div className="mt-3 grid grid-cols-2 gap-3">
-                <label htmlFor={minPriceId} className="min-w-0">
-                  <span className="mb-1.5 block text-[11px] font-bold uppercase text-[#94A3B8]">
-                    {t("min")}
-                  </span>
-                  <NumberField
-                    id={minPriceId}
-                    value={priceMinInput}
-                    onChange={(value) => updatePriceInput("priceMin", value)}
-                    onBlur={(value) => normalizePriceInput("priceMin", value)}
-                    integer
-                    min={RENT_PRICE_MIN}
-                    max={filters.priceMax - 1}
-                    suffix="₾"
-                    className="h-11 rounded-lg bg-[#F8FAFC] px-3 font-extrabold"
+          {!saleMode && (
+            <div>
+              <span className="text-[11px] font-extrabold uppercase tracking-[0.5px] text-[#64748B]">
+                {t("pricePerNight")}
+              </span>
+              <div className="mt-4">
+                <div className="relative h-11">
+                  <div className="absolute left-0 right-0 top-1/2 h-1 -translate-y-1/2 rounded-full bg-[#F1F5F9]" />
+                  <div
+                    className="absolute top-1/2 h-1 -translate-y-1/2 rounded-full bg-[#2563EB]"
+                    style={{
+                      left: `${((filters.priceMin - 0) / 1000) * 100}%`,
+                      right: `${100 - ((filters.priceMax - 0) / 1000) * 100}%`,
+                    }}
                   />
-                </label>
-                <label htmlFor={maxPriceId} className="min-w-0">
-                  <span className="mb-1.5 block text-[11px] font-bold uppercase text-[#94A3B8]">
-                    {t("max")}
-                  </span>
-                  <NumberField
-                    id={maxPriceId}
-                    value={priceMaxInput}
-                    onChange={(value) => updatePriceInput("priceMax", value)}
-                    onBlur={(value) => normalizePriceInput("priceMax", value)}
-                    integer
-                    min={filters.priceMin + 1}
-                    max={RENT_PRICE_MAX}
-                    suffix="₾"
-                    className="h-11 rounded-lg bg-[#F8FAFC] px-3 font-extrabold"
+                  <input
+                    type="range"
+                    min={0}
+                    max={1000}
+                    value={filters.priceMin}
+                    aria-label={t("minimumPrice")}
+                    onChange={(e) => {
+                      const val = Number(e.target.value);
+                      if (val < filters.priceMax) updateFilter("priceMin", val);
+                    }}
+                    className="pointer-events-none absolute left-0 top-0 h-full w-full appearance-none bg-transparent focus-visible:outline-none [&::-webkit-slider-thumb]:pointer-events-auto [&::-webkit-slider-thumb]:h-6 [&::-webkit-slider-thumb]:w-6 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:border-[3px] [&::-webkit-slider-thumb]:border-[#2563EB] [&::-webkit-slider-thumb]:bg-white [&::-webkit-slider-thumb]:shadow-[0px_2px_4px_rgba(0,0,0,0.1)] [&::-moz-range-thumb]:pointer-events-auto [&::-moz-range-thumb]:h-6 [&::-moz-range-thumb]:w-6 [&::-moz-range-thumb]:appearance-none [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-[3px] [&::-moz-range-thumb]:border-[#2563EB] [&::-moz-range-thumb]:bg-white [&::-moz-range-thumb]:shadow-[0px_2px_4px_rgba(0,0,0,0.1)]"
                   />
-                </label>
+                  <input
+                    type="range"
+                    min={0}
+                    max={1000}
+                    value={filters.priceMax}
+                    aria-label={t("maximumPrice")}
+                    onChange={(e) => {
+                      const val = Number(e.target.value);
+                      if (val > filters.priceMin) updateFilter("priceMax", val);
+                    }}
+                    className="pointer-events-none absolute left-0 top-0 h-full w-full appearance-none bg-transparent focus-visible:outline-none [&::-webkit-slider-thumb]:pointer-events-auto [&::-webkit-slider-thumb]:h-6 [&::-webkit-slider-thumb]:w-6 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:border-[3px] [&::-webkit-slider-thumb]:border-[#2563EB] [&::-webkit-slider-thumb]:bg-white [&::-webkit-slider-thumb]:shadow-[0px_2px_4px_rgba(0,0,0,0.1)] [&::-moz-range-thumb]:pointer-events-auto [&::-moz-range-thumb]:h-6 [&::-moz-range-thumb]:w-6 [&::-moz-range-thumb]:appearance-none [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-[3px] [&::-moz-range-thumb]:border-[#2563EB] [&::-moz-range-thumb]:bg-white [&::-moz-range-thumb]:shadow-[0px_2px_4px_rgba(0,0,0,0.1)]"
+                  />
+                </div>
+                <div className="mt-3 grid grid-cols-2 gap-3">
+                  <label htmlFor={minPriceId} className="min-w-0">
+                    <span className="mb-1.5 block text-[11px] font-bold uppercase text-[#94A3B8]">
+                      {t("min")}
+                    </span>
+                    <NumberField
+                      id={minPriceId}
+                      value={priceMinInput}
+                      onChange={(value) => updatePriceInput("priceMin", value)}
+                      onBlur={(value) => normalizePriceInput("priceMin", value)}
+                      integer
+                      min={RENT_PRICE_MIN}
+                      max={filters.priceMax - 1}
+                      suffix="₾"
+                      className="h-11 rounded-lg bg-[#F8FAFC] px-3 font-extrabold"
+                    />
+                  </label>
+                  <label htmlFor={maxPriceId} className="min-w-0">
+                    <span className="mb-1.5 block text-[11px] font-bold uppercase text-[#94A3B8]">
+                      {t("max")}
+                    </span>
+                    <NumberField
+                      id={maxPriceId}
+                      value={priceMaxInput}
+                      onChange={(value) => updatePriceInput("priceMax", value)}
+                      onBlur={(value) => normalizePriceInput("priceMax", value)}
+                      integer
+                      min={filters.priceMin + 1}
+                      max={RENT_PRICE_MAX}
+                      suffix="₾"
+                      className="h-11 rounded-lg bg-[#F8FAFC] px-3 font-extrabold"
+                    />
+                  </label>
+                </div>
               </div>
             </div>
-          </div>
+          )}
 
           {/* Bedrooms */}
           <div>
@@ -1667,36 +1714,38 @@ function FiltersDropdown({
         {/* ── Right column ── */}
         <div className={cn("flex flex-col", mobile ? "gap-5" : "gap-6")}>
           {/* Capacity */}
-          <div>
-            <span className="text-[11px] font-extrabold uppercase tracking-[0.5px] text-[#64748B]">
-              {t("capacityGuests")}
-            </span>
-            <div className="mt-4 grid grid-cols-2 gap-2">
-              {CAPACITY_OPTIONS.map((opt) => (
-                <Chip
-                  key={opt.value}
-                  label={t(opt.labelKey)}
-                  selected={
-                    filters.capacity !== null &&
-                    (opt.value === 8
-                      ? filters.capacity >= 8
-                      : filters.capacity === opt.value)
-                  }
-                  onClick={() =>
-                    updateFilter(
-                      "capacity",
+          {!saleMode && (
+            <div>
+              <span className="text-[11px] font-extrabold uppercase tracking-[0.5px] text-[#64748B]">
+                {t("capacityGuests")}
+              </span>
+              <div className="mt-4 grid grid-cols-2 gap-2">
+                {CAPACITY_OPTIONS.map((opt) => (
+                  <Chip
+                    key={opt.value}
+                    label={t(opt.labelKey)}
+                    selected={
                       filters.capacity !== null &&
-                        (opt.value === 8
-                          ? filters.capacity >= 8
-                          : filters.capacity === opt.value)
-                        ? null
-                        : opt.value,
-                    )
-                  }
-                />
-              ))}
+                      (opt.value === 8
+                        ? filters.capacity >= 8
+                        : filters.capacity === opt.value)
+                    }
+                    onClick={() =>
+                      updateFilter(
+                        "capacity",
+                        filters.capacity !== null &&
+                          (opt.value === 8
+                            ? filters.capacity >= 8
+                            : filters.capacity === opt.value)
+                          ? null
+                          : opt.value,
+                      )
+                    }
+                  />
+                ))}
+              </div>
             </div>
-          </div>
+          )}
 
           {/* Verified only toggle */}
           <div className="flex items-center justify-between rounded-xl bg-[#F8FAFC] px-4 py-3">
@@ -1735,21 +1784,23 @@ function FiltersDropdown({
           </div>
 
           {/* Amenities */}
-          <div>
-            <span className="text-[11px] font-extrabold uppercase tracking-[0.5px] text-[#64748B]">
-              {t("basicComfort")}
-            </span>
-            <div className="mt-4 flex flex-wrap gap-2">
-              {AMENITIES.map((a) => (
-                <Chip
-                  key={a.key}
-                  label={t(`amenities.${a.labelKey}`)}
-                  selected={filters.amenities.includes(a.key)}
-                  onClick={() => toggleAmenity(a.key)}
-                />
-              ))}
+          {!saleMode && (
+            <div>
+              <span className="text-[11px] font-extrabold uppercase tracking-[0.5px] text-[#64748B]">
+                {t("basicComfort")}
+              </span>
+              <div className="mt-4 flex flex-wrap gap-2">
+                {AMENITIES.map((a) => (
+                  <Chip
+                    key={a.key}
+                    label={t(`amenities.${a.labelKey}`)}
+                    selected={filters.amenities.includes(a.key)}
+                    onClick={() => toggleAmenity(a.key)}
+                  />
+                ))}
+              </div>
             </div>
-          </div>
+          )}
         </div>
       </div>
 

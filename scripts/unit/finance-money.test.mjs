@@ -4,9 +4,11 @@ import {
   estimateTax,
   formatMoney,
   formatPercent,
+  liveExpenses,
   parseMoney,
   priceInvoice,
   roundMoney,
+  sumOncePer,
   thresholdStatus,
 } from "../../src/lib/finance/money.ts";
 
@@ -111,4 +113,32 @@ test("estimateTax and thresholdStatus", () => {
     level: "exceeded",
   });
   assert.equal(thresholdStatus(500000, 500000, 80).level, "warning");
+});
+
+test("sumOncePer: two refunds of one payment count its amount once", () => {
+  const refunds = [
+    { original_id: "a", original_amount: 100 },
+    { original_id: "a", original_amount: 100 },
+    { original_id: "b", original_amount: 0.1 },
+    { original_id: "c", original_amount: 0.2 },
+  ];
+  assert.equal(
+    sumOncePer(
+      refunds,
+      (r) => r.original_id,
+      (r) => r.original_amount,
+    ),
+    100.3,
+  );
+});
+
+test("liveExpenses: both halves of a reversed pair are left out, even alone", () => {
+  const original = { id: "e1", kind: "expense" };
+  const reversal = { id: "r1", kind: "reversal" };
+  const other = { id: "e2", kind: "expense" };
+  const reversed = new Set(["e1"]);
+  assert.deepEqual(liveExpenses([original, reversal, other], reversed), [other]);
+  // A note search can match only one half.
+  assert.deepEqual(liveExpenses([original], reversed), []);
+  assert.deepEqual(liveExpenses([reversal], reversed), []);
 });

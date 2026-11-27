@@ -169,6 +169,10 @@ export const UI_LABELS: Readonly<Record<string, { en: string; ru: string }>> = {
     en: "Listing currency",
     ru: "Валюта объявления",
   },
+  "განცხადების წაშლა": {
+    en: "Delete listing",
+    ru: "Удалить объявление",
+  },
   გართობა: {
     en: "Entertainment",
     ru: "Развлечения",
@@ -445,10 +449,6 @@ export const UI_LABELS: Readonly<Record<string, { en: string; ru: string }>> = {
     en: "Change password",
     ru: "Изменить пароль",
   },
-  "პრომო კოდები": {
-    en: "Promo Codes",
-    ru: "Промокоды",
-  },
   "პროფილის შექმნა": {
     en: "Create profile",
     ru: "Создание профиля",
@@ -484,6 +484,10 @@ export const UI_LABELS: Readonly<Record<string, { en: string; ru: string }>> = {
   "საიტზე ნახვა": {
     en: "View on site",
     ru: "Посмотреть на сайте",
+  },
+  "სამუდამოდ წაშლა": {
+    en: "Delete permanently",
+    ru: "Удалить навсегда",
   },
   "სარეგისტრაციო ბმულები": {
     en: "Sign-up links",

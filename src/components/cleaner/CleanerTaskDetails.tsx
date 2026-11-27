@@ -12,10 +12,9 @@ import { Link } from "@/i18n/navigation";
 import { priceUnitPathFor } from "@/lib/constants/listing-options";
 import { listingLinkTarget, type CleanerTaskItem } from "@/lib/cleaner/tasks";
 import { googleMapsDirectionsUrl } from "@/lib/maps/googleMapsUrl";
-import { normalizeE164Phone } from "@/lib/security";
 import { formatPhone } from "@/lib/utils/format";
 import { propertyViewUrl } from "@/lib/utils/listingUrls";
-import { toGeContactE164 } from "@/lib/utils/number";
+import { toDialE164, toMobileE164 } from "@/lib/utils/number";
 
 /**
  * Pieces of a platform call-out a cleaner needs before and after accepting it.
@@ -29,8 +28,9 @@ const CONTACT_BUTTON =
 
 /**
  * The owner's number (and WhatsApp) as tappable buttons. A Georgian mobile or
- * landline becomes a `tel:` link and only a mobile a wa.me one (C56); any other
- * stored value is still shown as text so the cleaner can read it.
+ * landline and a foreign number become a `tel:` link, and all but the landline a
+ * wa.me one (C56); any other stored value is still shown as text so the cleaner
+ * can read it.
  */
 export function TaskContact({ task }: { task: CleanerTaskItem }) {
   const t = useTranslations("CleanerDashboard");
@@ -49,8 +49,8 @@ export function TaskContact({ task }: { task: CleanerTaskItem }) {
   }
 
   const phone = task.contactPhone;
-  const phoneE164 = toGeContactE164(phone);
-  const whatsappE164 = normalizeE164Phone(task.contactWhatsapp);
+  const phoneE164 = toDialE164(phone);
+  const whatsappE164 = toMobileE164(task.contactWhatsapp);
 
   if (!phone && !whatsappE164) {
     return (
@@ -179,8 +179,7 @@ export function TaskAreaOnlyHint({ task }: { task: CleanerTaskItem }) {
   ) {
     return null;
   }
-  const noContact =
-    !task.contactPhone && !normalizeE164Phone(task.contactWhatsapp);
+  const noContact = !task.contactPhone && !toMobileE164(task.contactWhatsapp);
 
   return (
     <p

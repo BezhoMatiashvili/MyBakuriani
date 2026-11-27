@@ -5,6 +5,7 @@ import { cn } from "@/lib/utils";
 import {
   clampNumber,
   clampNumericString,
+  commaToDot,
   parseNumeric,
   sanitizeNumericString,
 } from "@/lib/utils/number";
@@ -33,6 +34,8 @@ interface NumberFieldProps {
   integer?: boolean;
   /** Decimal places to round to on blur (ignored when integer). */
   decimals?: number;
+  /** Accept "1,5" as 1.5 (a lari amount); see commaToDot. */
+  commaDecimal?: boolean;
   allowNegative?: boolean;
   suffix?: string;
   prefix?: string;
@@ -60,6 +63,7 @@ export default function NumberField({
   step = 1,
   integer,
   decimals,
+  commaDecimal,
   allowNegative = false,
   suffix,
   prefix,
@@ -79,11 +83,20 @@ export default function NumberField({
   const allowDecimal = !integer;
 
   const handleChange = (raw: string) => {
-    onChange(sanitizeNumericString(raw, { allowNegative, allowDecimal }));
+    onChange(
+      sanitizeNumericString(raw, {
+        allowNegative,
+        allowDecimal,
+        commaDecimal,
+      }),
+    );
   };
 
   const handleBlur = () => {
-    const clamped = clampNumericString(value, clampOpts);
+    const clamped = clampNumericString(
+      commaDecimal ? commaToDot(value) : value,
+      clampOpts,
+    );
     if (clamped !== value) onChange(clamped);
     onBlur?.(clamped);
   };

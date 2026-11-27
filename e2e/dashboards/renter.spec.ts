@@ -369,9 +369,10 @@ test.describe("Renter Dashboard", () => {
 
     const property = renterPage.getByTestId("renter-property-card").first();
     await expect(property).toBeVisible();
+    // Pay, view, edit, analytics and delete (C64).
     await expect(
       property.getByTestId("renter-mobile-actions").locator("button, a"),
-    ).toHaveCount(3);
+    ).toHaveCount(5);
     await expect(
       property.getByTestId("renter-mobile-promotions").locator("button"),
     ).toHaveCount(3);

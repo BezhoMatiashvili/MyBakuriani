@@ -7,6 +7,7 @@ import {
 } from "@/lib/notifications/audience";
 import type { Database } from "@/lib/types/database";
 import { validateRenterMembershipMeta } from "@/lib/membership/plans";
+import { fetchAllRows } from "@/lib/data/fetchAllRows";
 
 type PricingPackageUpdate =
   Database["public"]["Tables"]["pricing_packages"]["Update"];
@@ -123,34 +124,19 @@ async function notifySubscriptionAudience(
 async function activeSubscriberCounts(
   db: ReturnType<typeof createServiceClient>,
 ): Promise<Record<string, number>> {
-  // user_subscriptions is in migrations but not the generated types yet.
-  const subsClient = db as unknown as {
-    from(table: "user_subscriptions"): {
-      select(columns: "package_id"): {
-        eq(
-          column: "status",
-          value: string,
-        ): {
-          gt(
-            column: "expires_at",
-            value: string,
-          ): Promise<{
-            data: { package_id: string | null }[] | null;
-            error: { message: string } | null;
-          }>;
-        };
-      };
-    };
-  };
-  const { data, error } = await subsClient
-    .from("user_subscriptions")
-    .select("package_id")
-    .eq("status", "active")
-    .gt("expires_at", new Date().toISOString());
-  if (error)
-    throw new Error(`active subscriber count failed: ${error.message}`);
+  // Every row (an unpaged read stops at the API's max rows).
+  const now = new Date().toISOString();
+  const rows = await fetchAllRows((from, to) =>
+    db
+      .from("user_subscriptions")
+      .select("package_id")
+      .eq("status", "active")
+      .gt("expires_at", now)
+      .order("id")
+      .range(from, to),
+  );
   const counts: Record<string, number> = {};
-  for (const row of data ?? []) {
+  for (const row of rows) {
     if (row.package_id)
       counts[row.package_id] = (counts[row.package_id] ?? 0) + 1;
   }

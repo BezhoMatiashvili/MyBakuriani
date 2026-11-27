@@ -16,9 +16,10 @@ import { StyledSelect } from "@/components/ui/styled-select";
 import { CUISINE_TYPES } from "@/lib/constants/listing-options";
 import {
   groupGePhone,
-  isValidGeContactPhone,
-  isValidGePhone,
+  isValidContactPhone,
+  isValidPhone,
   sanitizeGePhone,
+  toStoredPhone,
 } from "@/lib/utils/number";
 import type { Tables } from "@/lib/types/database";
 import { scrollToFirstInvalid } from "@/lib/forms/scroll-to-error";
@@ -37,6 +38,7 @@ export default function FoodParametersPage() {
   const tOpts = useTranslations("ListingOptions");
   const tShared = useTranslations("DashboardShared");
   const tCreate = useTranslations("CreateShared");
+  const tCommon = useTranslations("Shared");
   const cuisineTypeOptions = useMemo(
     () =>
       CUISINE_TYPES.map((o) => ({
@@ -94,8 +96,8 @@ export default function FoodParametersPage() {
     e.preventDefault();
     if (!service) return;
     const invalid = [
-      ...(phone && !isValidGeContactPhone(phone) ? ["phone"] : []),
-      ...(whatsapp && !isValidGePhone(whatsapp) ? ["whatsapp"] : []),
+      ...(phone && !isValidContactPhone(phone) ? ["phone"] : []),
+      ...(whatsapp && !isValidPhone(whatsapp) ? ["whatsapp"] : []),
     ];
     if (invalid.length) {
       scrollToFirstInvalid(invalid);
@@ -110,7 +112,7 @@ export default function FoodParametersPage() {
         title: name,
         cuisine_type:
           CUISINE_TYPES.find((t) => t.value === cuisine)?.label || null,
-        phone: phone ? "+995" + phone : null,
+        phone: phone ? toStoredPhone(phone) : null,
       });
     } catch (cause) {
       error = cause instanceof Error ? cause : new Error("submit_failed");
@@ -209,16 +211,21 @@ export default function FoodParametersPage() {
               ) : (
                 <input
                   type="tel"
-                  inputMode="numeric"
-                  value={groupGePhone(phone)}
+                  inputMode="tel"
+                  value={phone.startsWith("+") ? phone : groupGePhone(phone)}
                   onChange={(e) => setPhone(sanitizeGePhone(e.target.value))}
                   placeholder="+995 5XX XX XX XX"
                   className="h-11 w-full rounded-xl border border-[#E2E8F0] bg-white px-4 text-[13px] font-semibold text-[#0F172A] placeholder:text-[#94A3B8] focus:border-[#F97316] focus:outline-none focus:ring-2 focus:ring-[#F97316]/10"
                 />
               )}
-              {phone && !isValidGeContactPhone(phone) && (
+              {phone && !isValidContactPhone(phone) && (
                 <p className="mt-1 text-xs text-[#EF4444]">
                   {tCreate("invalidContactPhone")}
+                </p>
+              )}
+              {!loading && !phone && (
+                <p className="mt-1 text-xs text-[#94A3B8]">
+                  {tCommon("foreignPhoneHint")}
                 </p>
               )}
             </div>
@@ -234,19 +241,24 @@ export default function FoodParametersPage() {
                   <MessageCircle className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#16A34A]" />
                   <input
                     type="tel"
-                    inputMode="numeric"
+                    inputMode="tel"
                     value={whatsapp}
                     onChange={(e) =>
-                      setWhatsapp(e.target.value.replace(/\D/g, "").slice(0, 9))
+                      setWhatsapp(sanitizeGePhone(e.target.value))
                     }
                     placeholder="+995 5XX XX XX XX"
                     className="h-11 w-full rounded-xl border border-[#E2E8F0] bg-white pl-10 pr-4 text-[13px] font-semibold text-[#0F172A] placeholder:text-[#94A3B8] focus:border-[#16A34A] focus:outline-none focus:ring-2 focus:ring-[#16A34A]/10"
                   />
                 </div>
               )}
-              {whatsapp && !isValidGePhone(whatsapp) && (
+              {whatsapp && !isValidPhone(whatsapp) && (
                 <p className="mt-1 text-xs text-[#EF4444]">
                   {tShared("invalidPhone")}
+                </p>
+              )}
+              {!loading && !whatsapp && (
+                <p className="mt-1 text-xs text-[#94A3B8]">
+                  {tCommon("foreignPhoneHint")}
                 </p>
               )}
             </div>

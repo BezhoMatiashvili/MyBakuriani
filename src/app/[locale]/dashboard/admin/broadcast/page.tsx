@@ -177,6 +177,22 @@ function broadcastError(payload: {
   return payload.error ?? "დაგზავნა ვერ მოხერხდა";
 }
 
+// The preview=true answer of /api/admin/broadcasts: the same recipient code a
+// send runs, so the shown number is the one that gets it.
+interface RecipientPreview {
+  recipients: number;
+  email: EmailCounts | null;
+  email_configured: boolean | null;
+}
+
+function previewText(preview: RecipientPreview): string {
+  const { email } = preview;
+  if (!email) return `ეს გავა ${preview.recipients} მომხმარებელზე`;
+  if (preview.email_configured === false)
+    return "ელ. ფოსტის დაგზავნა ამ გარემოში ჩართული არ არის.";
+  return `ელ. ფოსტა გაეგზავნება ${email.queued} ადრესატს.${emailSkipped(email)}`;
+}
+
 interface UserOption {
   id: string;
   display_name: string;
@@ -192,9 +208,8 @@ export default function AdminBroadcastPage() {
   const [emailKind, setEmailKind] = useState<EmailKind>("marketing");
   const [title, setTitle] = useState("");
   const [subject, setSubject] = useState("");
-  const [message, setMessage] = useState(
-    "გაუმარჯოს! ამ კვირაში VIP პაკეტზე მოქმედებს 20%-იანი ფასდაკლება. ისარგებლეთ დღესვე და გაზარდეთ თქვენი განცხადების ხილვადობა.",
-  );
+  // Empty: a pre-written offer would state a discount that does not exist.
+  const [message, setMessage] = useState("");
   const [tone, setTone] = useState("friendly-professional");
   const [audienceTab, setAudienceTab] = useState<"roles" | "users">("roles");
   const [selectedRoles, setSelectedRoles] = useState<Set<Role>>(
@@ -207,8 +222,11 @@ export default function AdminBroadcastPage() {
   const [userResults, setUserResults] = useState<UserOption[]>([]);
   const [searchingUsers, setSearchingUsers] = useState(false);
 
-  const [recipientCount, setRecipientCount] = useState<number | null>(null);
-  const [countingRecipients, setCountingRecipients] = useState(false);
+  // null while it could not be counted.
+  const [preview, setPreview] = useState<RecipientPreview | null>(null);
+  // True from the first render, so "could not count" never flashes before the
+  // first count has been asked for.
+  const [countingRecipients, setCountingRecipients] = useState(true);
 
   const [sending, setSending] = useState(false);
   const [drafting, setDrafting] = useState(false);
@@ -242,40 +260,46 @@ export default function AdminBroadcastPage() {
     };
   }, [userQuery, supabase]);
 
-  // Live recipient count preview.
+  // Live recipient count preview, counted by the server.
   useEffect(() => {
     const roles = Array.from(selectedRoles);
     const userIds = selectedUsers.map((u) => u.id);
     if (roles.length === 0 && userIds.length === 0) {
-      setRecipientCount(0);
+      setPreview({ recipients: 0, email: null, email_configured: null });
+      setCountingRecipients(false);
       return;
     }
-    let cancelled = false;
+    const controller = new AbortController();
     setCountingRecipients(true);
-    (async () => {
+    const timer = setTimeout(async () => {
       try {
-        const ids = new Set<string>();
-        if (roles.length > 0) {
-          const { data } = await supabase
-            .from("profiles")
-            .select("id")
-            .in("role", roles);
-          for (const r of data ?? []) ids.add(r.id);
-        }
-        for (const id of userIds) ids.add(id);
-        if (!includeSelf) {
-          const { data: me } = await supabase.auth.getUser();
-          if (me.user?.id) ids.delete(me.user.id);
-        }
-        if (!cancelled) setRecipientCount(ids.size);
+        const res = await fetch("/api/admin/broadcasts", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            preview: true,
+            channel,
+            email_kind: channel === "email" ? emailKind : undefined,
+            target_roles: roles,
+            target_user_ids: userIds,
+            include_self: includeSelf,
+          }),
+          signal: controller.signal,
+        });
+        if (!res.ok) throw new Error("preview");
+        const next = (await res.json()) as RecipientPreview;
+        if (!controller.signal.aborted) setPreview(next);
+      } catch {
+        if (!controller.signal.aborted) setPreview(null);
       } finally {
-        if (!cancelled) setCountingRecipients(false);
+        if (!controller.signal.aborted) setCountingRecipients(false);
       }
-    })();
+    }, 400);
     return () => {
-      cancelled = true;
+      clearTimeout(timer);
+      controller.abort();
     };
-  }, [selectedRoles, selectedUsers, includeSelf, supabase]);
+  }, [selectedRoles, selectedUsers, includeSelf, channel, emailKind]);
 
   const toggleRole = useCallback((role: Role) => {
     setSelectedRoles((prev) => {
@@ -653,9 +677,11 @@ export default function AdminBroadcastPage() {
                   </span>
                   <div>
                     <p className="text-[12px] font-bold text-[#1E293B]">
-                      ეს გავა{" "}
-                      {countingRecipients ? "..." : (recipientCount ?? 0)}{" "}
-                      მომხმარებელზე
+                      {countingRecipients
+                        ? "ითვლება..."
+                        : preview
+                          ? previewText(preview)
+                          : "ადრესატების რაოდენობა ვერ დაითვალა (—)"}
                     </p>
                     <p className="text-[11px] font-medium text-[#64748B]">
                       როლები + კონკრეტული მომხმარებლები (გადახურვები
@@ -833,6 +859,7 @@ export default function AdminBroadcastPage() {
                 rows={5}
                 value={message}
                 onChange={(e) => setMessage(e.target.value)}
+                placeholder="ჩაწერეთ შეტყობინების ტექსტი"
                 className="min-h-[140px] w-full resize-none rounded-xl border border-[#E2E8F0] bg-white px-4 py-3 text-[13px] font-medium leading-5 text-[#1E293B] shadow-[0px_1px_2px_rgba(0,0,0,0.05)] outline-none focus:border-[#2563EB] focus:ring-4 focus:ring-[#2563EB]/10"
               />
             </div>

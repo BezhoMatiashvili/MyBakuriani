@@ -19,9 +19,10 @@ import { useAuth } from "@/lib/hooks/useAuth";
 import { createClient } from "@/lib/supabase/client";
 import { formatSupabaseError } from "@/lib/utils/formatSupabaseError";
 import {
-  isValidGeContactPhone,
-  isValidGePhone,
+  isValidContactPhone,
+  isValidPhone,
   sanitizeGePhone,
+  toStoredPhone,
 } from "@/lib/utils/number";
 import { scrollToField } from "@/lib/forms/scroll-to-error";
 import { cn } from "@/lib/utils";
@@ -325,7 +326,7 @@ function CreateTransportPageInner() {
     setError(null);
 
     try {
-      if (!isValidGeContactPhone(phone))
+      if (!isValidContactPhone(phone))
         throw new Error(tShared("invalidContactPhone"));
 
       const cleanedRows = routeRows
@@ -367,8 +368,8 @@ function CreateTransportPageInner() {
         equipment,
         features,
         languages,
-        phone: phone ? `+995${phone}` : null,
-        whatsapp: whatsapp ? `+995${whatsapp}` : null,
+        phone: phone ? toStoredPhone(phone) : null,
+        whatsapp: whatsapp ? toStoredPhone(whatsapp) : null,
         photos,
       };
 
@@ -403,7 +404,7 @@ function CreateTransportPageInner() {
     routeRows.some((r) => r.route),
     routeRows.some((r) => Number(r.price) > 0),
     photos.length >= MIN_PHOTOS,
-    isValidGeContactPhone(phone),
+    isValidContactPhone(phone),
   ].filter(Boolean).length;
   const progressPercent = Math.max(10, Math.round((requiredFilled / 6) * 100));
 
@@ -679,7 +680,7 @@ function CreateTransportPageInner() {
                   onChange={setPhone}
                   allowLandline
                   error={
-                    phone && !isValidGeContactPhone(phone)
+                    phone && !isValidContactPhone(phone)
                       ? tShared("invalidContactPhone")
                       : invalidFields.has("phone")
                         ? tShared("enterPhone")
@@ -692,7 +693,7 @@ function CreateTransportPageInner() {
                   value={whatsapp}
                   onChange={setWhatsapp}
                   error={
-                    whatsapp && !isValidGePhone(whatsapp)
+                    whatsapp && !isValidPhone(whatsapp)
                       ? tShared("invalidPhone")
                       : null
                   }

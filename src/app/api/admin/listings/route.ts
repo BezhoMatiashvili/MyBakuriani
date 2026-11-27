@@ -4,11 +4,10 @@ import { requireAdmin } from "@/lib/auth/require-admin";
 import { createServiceClient } from "@/lib/supabase/admin";
 import { listingTag } from "@/lib/data/getCachedPublicListing";
 import { revalidateListingLists } from "@/lib/data/revalidateListings";
+import { fetchAllRows } from "@/lib/data/fetchAllRows";
 import type { Database } from "@/lib/types/database";
 
 export const runtime = "nodejs";
-
-const FETCH_LIMIT = 50;
 
 type ServiceCategory = Database["public"]["Enums"]["service_category"];
 
@@ -28,69 +27,61 @@ export async function GET(req: NextRequest) {
   const category = searchParams.get("category") ?? "all";
   const db = createServiceClient();
 
-  const propertiesQuery = () =>
-    db
-      .from("properties")
-      .select("*, owner:profiles!properties_owner_id_fkey(display_name)", {
-        count: "exact",
-      })
-      .order("created_at", { ascending: false })
-      .limit(FETCH_LIMIT);
-
-  const servicesQuery = (categories?: ServiceCategory[]) => {
-    let q = db
-      .from("services")
-      .select("*, owner:profiles!services_owner_id_fkey(display_name)", {
-        count: "exact",
-      });
-    if (categories) q = q.in("category", categories);
-    return q.order("created_at", { ascending: false }).limit(FETCH_LIMIT);
-  };
-
-  if (category === "property") {
-    const { data, error, count } = await propertiesQuery();
-    if (error) return Response.json({ error: error.message }, { status: 500 });
-    return Response.json({
-      rows: (data ?? []).map((row) => ({ ...row, kind: "property" })),
-      total: count ?? 0,
-    });
-  }
-
-  if (category in SERVICE_CATEGORY_MAP) {
-    const { data, error, count } = await servicesQuery(
-      SERVICE_CATEGORY_MAP[category],
+  // Every listing, newest first: the screen searches only what it receives, so
+  // a cap would make older listings impossible to find (C63).
+  const allProperties = () =>
+    fetchAllRows((from, to) =>
+      db
+        .from("properties")
+        .select("*, owner:profiles!properties_owner_id_fkey(display_name)")
+        .order("created_at", { ascending: false })
+        .order("id")
+        .range(from, to),
     );
-    if (error) return Response.json({ error: error.message }, { status: 500 });
-    return Response.json({
-      rows: (data ?? []).map((row) => ({ ...row, kind: "service" })),
-      total: count ?? 0,
-    });
-  }
 
-  // "all": newest properties AND services across the whole platform, merged.
-  const [propsRes, servicesRes] = await Promise.all([
-    propertiesQuery(),
-    servicesQuery(),
-  ]);
-  if (propsRes.error || servicesRes.error) {
-    const message =
-      propsRes.error?.message ?? servicesRes.error?.message ?? "error";
+  const allServices = (categories?: ServiceCategory[]) =>
+    fetchAllRows((from, to) => {
+      let q = db
+        .from("services")
+        .select("*, owner:profiles!services_owner_id_fkey(display_name)");
+      if (categories) q = q.in("category", categories);
+      return q
+        .order("created_at", { ascending: false })
+        .order("id")
+        .range(from, to);
+    });
+
+  const respond = <T>(rows: T[]) => Response.json({ rows, total: rows.length });
+
+  try {
+    if (category === "property") {
+      const data = await allProperties();
+      return respond(data.map((row) => ({ ...row, kind: "property" })));
+    }
+
+    if (category in SERVICE_CATEGORY_MAP) {
+      const data = await allServices(SERVICE_CATEGORY_MAP[category]);
+      return respond(data.map((row) => ({ ...row, kind: "service" })));
+    }
+
+    // "all": every property AND service across the whole platform, merged.
+    const [properties, services] = await Promise.all([
+      allProperties(),
+      allServices(),
+    ]);
+    const rows = [
+      ...properties.map((row) => ({ ...row, kind: "property" })),
+      ...services.map((row) => ({ ...row, kind: "service" })),
+    ].sort((a, b) => {
+      const ta = a.created_at ? new Date(a.created_at).getTime() : 0;
+      const tb = b.created_at ? new Date(b.created_at).getTime() : 0;
+      return tb - ta;
+    });
+    return respond(rows);
+  } catch (err) {
+    const message = (err as { message?: string }).message ?? "error";
     return Response.json({ error: message }, { status: 500 });
   }
-
-  const rows = [
-    ...(propsRes.data ?? []).map((row) => ({ ...row, kind: "property" })),
-    ...(servicesRes.data ?? []).map((row) => ({ ...row, kind: "service" })),
-  ].sort((a, b) => {
-    const ta = a.created_at ? new Date(a.created_at).getTime() : 0;
-    const tb = b.created_at ? new Date(b.created_at).getTime() : 0;
-    return tb - ta;
-  });
-
-  return Response.json({
-    rows,
-    total: (propsRes.count ?? 0) + (servicesRes.count ?? 0),
-  });
 }
 
 export async function PATCH(req: NextRequest) {

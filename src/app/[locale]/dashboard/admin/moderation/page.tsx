@@ -46,6 +46,7 @@ import {
   type BannerPlacement,
   type BannerSurface,
 } from "@/lib/banner-placements";
+import { ctrPercent } from "@/lib/banner-analytics";
 import {
   tbilisiDateOf,
   tbilisiDayEnd,
@@ -602,10 +603,10 @@ export default function ModerationPage() {
                       ? t("hiddenHint", { title: holder?.title ?? "" })
                       : null;
             const isLive = status === "active";
-            const ctr =
-              ad.views_count > 0
-                ? ((ad.clicks_count / ad.views_count) * 100).toFixed(1)
-                : "0.0";
+            // Lifetime clicks per session view (`ads` keeps no lifetime
+            // impressions, so this is not the analytics page's CTR); no
+            // views is "—", not 0%.
+            const ctr = ctrPercent(ad.clicks_count, ad.views_count);
             const daysLeft = Math.max(
               0,
               Math.ceil(
@@ -616,7 +617,7 @@ export default function ModerationPage() {
             const metrics = [
               { key: "views", value: formatNumber(ad.views_count) },
               { key: "clicks", value: formatNumber(ad.clicks_count) },
-              { key: "ctr", value: `${ctr}%` },
+              { key: "ctr", value: ctr === null ? "—" : `${ctr.toFixed(1)}%` },
               { key: "daysLeft", value: t("daysUnit", { count: daysLeft }) },
             ] as const;
             const accent = isLive ? "#10B981" : "#94A3B8";

@@ -17,7 +17,7 @@ import SingleImageUploader from "@/components/forms/SingleImageUploader";
 import { SkierLoader } from "@/components/shared/SkierLoader";
 import { useAuth } from "@/lib/hooks/useAuth";
 import { createClient } from "@/lib/supabase/client";
-import { isValidGeContactPhone } from "@/lib/utils/number";
+import { isValidContactPhone, toStoredPhone } from "@/lib/utils/number";
 import { cn } from "@/lib/utils";
 import { scrollToFirstInvalid } from "@/lib/forms/scroll-to-error";
 
@@ -118,7 +118,7 @@ export default function OrganizationNewPage() {
     // exactly 9 or 11 digits — mirrors the DB organizations_identification_code_check constraint
     if (!/^(\d{9}|\d{11})$/.test(idCode.trim())) errs.push("idCode");
     if (!brandName.trim()) errs.push("brandName");
-    if (!isValidGeContactPhone(phone)) errs.push("phone");
+    if (!isValidContactPhone(phone)) errs.push("phone");
     if (!city.trim()) errs.push("city");
     if (!address.trim()) errs.push("address");
     return errs;
@@ -148,7 +148,7 @@ export default function OrganizationNewPage() {
           p_company_type: companyType,
           p_logo_url: logoUrl ?? undefined,
           p_cover_url: coverUrl ?? undefined,
-          p_phone: phone ? `+995${phone}` : undefined,
+          p_phone: phone ? toStoredPhone(phone) : undefined,
           p_website: website.trim() || undefined,
           p_city: city || undefined,
           p_address: address.trim() || undefined,

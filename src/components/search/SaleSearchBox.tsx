@@ -77,7 +77,7 @@ export interface SaleSearchFilters {
   // Investment-mode quick filters (from the 4-dropdown row):
   roiMin: number | null; // 5 | 8 | 10 | null
   constructionStatus: string | null; // "completed" | "under_construction" | null
-  renovationStatus: string | null; // "black_frame" | "white_frame" | "furnished" | null
+  renovationStatus: string | null; // a RENOVATION_STATUSES code, or null
   keyword: string;
 }
 
@@ -187,8 +187,10 @@ const CONSTRUCTION_OPTIONS: Array<{ value: string | null; labelKey: string }> =
 const RENOVATION_OPTIONS: Array<{ value: string | null; labelKey: string }> = [
   { value: null, labelKey: "anyOption" },
   { value: "black_frame", labelKey: "renovationBlackFrame" },
+  // Labelled "white/green frame": /sales/all matches both codes.
   { value: "white_frame", labelKey: "renovationWhiteFrame" },
-  { value: "furnished", labelKey: "renovationFurnished" },
+  { value: "renovated", labelKey: "renovationRenovated" },
+  { value: "fully_furnished", labelKey: "renovationFurnished" },
 ];
 
 const PRICE_MIN = 0;
