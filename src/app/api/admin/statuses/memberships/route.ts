@@ -21,7 +21,6 @@ import {
   readOneOf,
   readPage,
   readSearch,
-  revalidateCoveredRentals,
   runChange,
   searchOp,
   type Op,
@@ -153,6 +152,5 @@ export async function POST(req: NextRequest) {
     parsed.args,
   );
   if ("response" in out) return out.response;
-  await revalidateCoveredRentals(out.result);
   return json(out.result);
 }

@@ -21,7 +21,7 @@ export interface GuestOffer {
     listingsCount: number | null;
   };
   /** Read from `public_properties`; null while the listing is not public
-   *  (e.g. its owner's membership lapsed, C31): there is no page to open. */
+   *  (e.g. it was blocked, C31): there is no page to open. */
   property: {
     id: string;
     title: string;

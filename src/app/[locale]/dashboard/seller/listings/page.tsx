@@ -17,10 +17,6 @@ import ConstructionManagementModal from "@/components/seller/ConstructionManagem
 import { getUnitsBreakdown } from "@/lib/constants/construction";
 import { formatRelativeGe, saleOwnPrice } from "@/lib/utils/format";
 import ListingActions from "@/components/dashboard/ListingActions";
-import DeleteListingDialog, {
-  DeleteListingButton,
-  type DeleteTarget,
-} from "@/components/dashboard/DeleteListingDialog";
 import { propertyViewUrl, propertyEditUrl } from "@/lib/utils/listingUrls";
 import PackagePromotionPicker from "@/components/dashboard/PackagePromotionPicker";
 import ListingPromotionBadges from "@/components/dashboard/ListingPromotionBadges";
@@ -51,7 +47,6 @@ export default function SellerListingsPage() {
     /** Listing whose row button opened the picker (preselected). */
     listingId?: string;
   }>({ open: false, tier: "super-vip" });
-  const [deleteTarget, setDeleteTarget] = useState<DeleteTarget | null>(null);
 
   // Live sale listings — status / progress / VIP changes arrive without refresh.
   // The list is scoped by owner_id (or organization_id in org scope) AND is_for_sale,
@@ -314,17 +309,6 @@ export default function SellerListingsPage() {
                       property.vip_expires_at,
                     )}
                   >
-                    {property.owner_id === user?.id && (
-                      <DeleteListingButton
-                        onClick={() =>
-                          setDeleteTarget({
-                            kind: "property",
-                            id: property.id,
-                            title: property.title,
-                          })
-                        }
-                      />
-                    )}
                     <button
                       type="button"
                       onClick={() => setEditingProperty(property)}
@@ -376,15 +360,6 @@ export default function SellerListingsPage() {
         target="property"
         onPurchased={async () => {
           await refetch();
-        }}
-      />
-
-      <DeleteListingDialog
-        target={deleteTarget}
-        onClose={() => setDeleteTarget(null)}
-        onDeleted={(id) => {
-          setProperties((prev) => prev.filter((p) => p.id !== id));
-          void refetch();
         }}
       />
     </div>

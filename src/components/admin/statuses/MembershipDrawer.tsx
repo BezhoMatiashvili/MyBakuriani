@@ -9,7 +9,6 @@ import { formatPhone } from "@/lib/utils/format";
 import { isFacebookProfileUrl } from "@/lib/fb-profile-url";
 import {
   Button,
-  Notice,
   Pill,
   Skeletons,
   linkClass,
@@ -224,10 +223,6 @@ function DrawerBody({
           )}
         </div>
       </div>
-
-      {!user.covered_now && rentals > 0 && (
-        <Notice tone="warning">{t("drawer.hiddenNote")}</Notice>
-      )}
 
       <div className="space-y-2">
         <p className="text-[13px] font-semibold text-[#475569]">

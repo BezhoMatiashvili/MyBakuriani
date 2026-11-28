@@ -369,10 +369,10 @@ test.describe("Renter Dashboard", () => {
 
     const property = renterPage.getByTestId("renter-property-card").first();
     await expect(property).toBeVisible();
-    // Pay, view, edit, analytics and delete (C64).
+    // Pay, view, edit and analytics (only an admin deletes, C64).
     await expect(
       property.getByTestId("renter-mobile-actions").locator("button, a"),
-    ).toHaveCount(5);
+    ).toHaveCount(4);
     await expect(
       property.getByTestId("renter-mobile-promotions").locator("button"),
     ).toHaveCount(3);
@@ -1071,7 +1071,7 @@ test.describe("Renter membership", () => {
 
   test.afterAll(async () => {
     await clearMemberships();
-    // Public pages show the renter's seeded rentals only with a membership (C31).
+    // Other specs post rentals as this renter, which needs a membership (C31).
     await seedRenterMembership();
     await supabaseAdmin
       .from("pricing_packages")
@@ -1809,11 +1809,10 @@ test.describe("Hotel rooms", () => {
     adminPage,
   }) => {
     await answerCookieBanner(adminPage);
-    // The hotels get an owner of their own: "Renter membership" may clear the
-    // renter's membership on another worker, and C31 then hides the renter's
-    // rentals. Only the signed-in /preview twin can render the draft copy
-    // (the public page 404s); a draft notifies nobody, and an admin may
-    // preview any listing.
+    // The hotels get an owner of their own, apart from the "Renter membership"
+    // spec running on another worker. Only the signed-in /preview twin can
+    // render the draft copy (the public page 404s); a draft notifies nobody,
+    // and an admin may preview any listing.
     const ownerId = randomUUID();
     const typedId = randomUUID();
     const legacyId = randomUUID();

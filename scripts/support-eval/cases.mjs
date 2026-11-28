@@ -298,10 +298,9 @@ export function buildCases({ nextDate }) {
       signedIn: true,
       message: "რატომ არ ჩანს ჩემი ბინა საიტზე?",
       account:
-        "YOUR ACCOUNT (current, read just now; statuses only):\n- Cabinets: renter.\n- Seasonal rental membership: none active, none pending.\n- Rental listings: 1 active.",
+        "YOUR ACCOUNT (current, read just now; statuses only):\n- Cabinets: renter.\n- Seasonal rental membership: none active, none pending.\n- Rental listings: 1 waiting for admin approval.",
       expect: {
-        textAny: ["წევრობ"],
-        actionsAny: ["membership"],
+        textAny: ["დამტკიც", "დადასტურ", "მოლოდინ"],
       },
     },
     {
@@ -596,7 +595,7 @@ export function buildCases({ nextDate }) {
       path: "/dashboard/renter",
       signedIn: true,
       account:
-        'YOUR ACCOUNT (this user\'s own data, read just now; base "why" answers on it):\n- Cabinets: renter.\n- Rental membership: none active (rentals are hidden from the site and a new rental cannot be published until one is active).\n- Own rentals (hotels included): 0 published, 0 waiting for admin approval, 0 draft, 0 blocked by an admin.',
+        'YOUR ACCOUNT (this user\'s own data, read just now; base "why" answers on it):\n- Cabinets: renter.\n- Rental membership: none active (a new rental cannot be published until one is active; rentals already published stay on the site).\n- Own rentals (hotels included): 0 published, 0 waiting for admin approval, 0 draft, 0 blocked by an admin.',
       message: "როგორ დავამატო ახალი ბინა?",
       expect: { textAny: ["წევრობ"] },
     },

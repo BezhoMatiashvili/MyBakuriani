@@ -163,7 +163,7 @@ export async function loadAccountFacts(userId: string): Promise<string | null> {
       parts.push(`an approved season starts ${day(state.upcoming.startsAt)}`);
     if (parts.length === 0)
       parts.push(
-        "none active (rentals are hidden from the site and a new rental cannot be published until one is active)",
+        "none active (a new rental cannot be published until one is active; rentals already published stay on the site)",
       );
     lines.push(`- Rental membership: ${parts.join("; ")}.`);
   }

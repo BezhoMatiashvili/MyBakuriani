@@ -23,10 +23,6 @@ import {
 import { createClient } from "@/lib/supabase/client";
 import { useAuth } from "@/lib/hooks/useAuth";
 import ChangePasswordCard from "@/components/auth/ChangePasswordCard";
-import DeleteListingDialog, {
-  DeleteListingButton,
-  type DeleteTarget,
-} from "@/components/dashboard/DeleteListingDialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import TimeRangePicker, {
@@ -112,7 +108,6 @@ export default function CleanerParametersPage() {
   const [savingServiceId, setSavingServiceId] = useState<string | null>(null);
   const [savedServiceId, setSavedServiceId] = useState<string | null>(null);
   const [serviceSaveError, setServiceSaveError] = useState<string | null>(null);
-  const [deleteTarget, setDeleteTarget] = useState<DeleteTarget | null>(null);
 
   const [form, setForm] = useState<FormValues>(EMPTY_FORM);
   const [savedValues, setSavedValues] = useState<FormValues>(EMPTY_FORM);
@@ -748,16 +743,6 @@ export default function CleanerParametersPage() {
                         {t("workingHoursSaveError")}
                       </p>
                     )}
-                    <DeleteListingButton
-                      className="ml-auto"
-                      onClick={() =>
-                        setDeleteTarget({
-                          kind: "service",
-                          id: service.id,
-                          title: service.title,
-                        })
-                      }
-                    />
                   </div>
                 </div>
               );
@@ -767,14 +752,6 @@ export default function CleanerParametersPage() {
       </motion.section>
 
       <ChangePasswordCard />
-
-      <DeleteListingDialog
-        target={deleteTarget}
-        onClose={() => setDeleteTarget(null)}
-        onDeleted={(id) =>
-          setCleaningServices((prev) => prev.filter((s) => s.id !== id))
-        }
-      />
     </div>
   );
 }

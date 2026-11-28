@@ -200,8 +200,8 @@ function pinCoordinate(value: unknown): number | null {
 }
 
 /**
- * `listingVisible`: public_properties serves the listing (C31 hides a lapsed
- * owner's rentals), so its page opens. Otherwise the text carries no link.
+ * `listingVisible`: public_properties serves the listing (C31), so its page
+ * opens. Otherwise the text carries no link.
  */
 export function buildCheckIn(
   c: Candidate,

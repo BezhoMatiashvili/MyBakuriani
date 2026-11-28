@@ -24,10 +24,6 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { formatPrice } from "@/lib/utils/format";
 import { propertyViewUrl, propertyEditUrl } from "@/lib/utils/listingUrls";
 import PackagePromotionPicker from "@/components/dashboard/PackagePromotionPicker";
-import DeleteListingDialog, {
-  DeleteListingButton,
-  type DeleteTarget,
-} from "@/components/dashboard/DeleteListingDialog";
 import { OwnershipStatusChip } from "@/components/dashboard/OwnershipStatusChip";
 import type { VipInfoTier } from "@/components/renter/VipInfoModal";
 import type { Tables } from "@/lib/types/database";
@@ -61,11 +57,9 @@ export default function RenterListingsPage() {
     /** Listing whose row button opened the picker (preselected). */
     listingId?: string;
   }>({ open: false, tier: "super-vip" });
-  const [deleteTarget, setDeleteTarget] = useState<DeleteTarget | null>(null);
 
   const {
     rows: properties,
-    setRows: setProperties,
     loading,
     error,
     refetch,
@@ -290,7 +284,7 @@ export default function RenterListingsPage() {
                 </div>
 
                 {/* Actions */}
-                <div className="flex shrink-0 items-center gap-2">
+                <div className="flex shrink-0 gap-2">
                   <a
                     href={propertyViewUrl(property, { preview: true })}
                     target="_blank"
@@ -305,15 +299,6 @@ export default function RenterListingsPage() {
                       <Edit className="h-4 w-4" />
                     </Button>
                   </Link>
-                  <DeleteListingButton
-                    onClick={() =>
-                      setDeleteTarget({
-                        kind: "property",
-                        id: property.id,
-                        title: property.title,
-                      })
-                    }
-                  />
                 </div>
               </div>
 
@@ -411,15 +396,6 @@ export default function RenterListingsPage() {
         target="property"
         onPurchased={async () => {
           await refetch();
-        }}
-      />
-
-      <DeleteListingDialog
-        target={deleteTarget}
-        onClose={() => setDeleteTarget(null)}
-        onDeleted={(id) => {
-          setProperties((prev) => prev.filter((p) => p.id !== id));
-          void refetch();
         }}
       />
     </div>

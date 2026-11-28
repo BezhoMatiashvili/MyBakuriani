@@ -58,9 +58,9 @@ export async function POST(
           .maybeSingle(),
   );
   lookup.catch(() => {});
-  // C31: a rental whose owner holds no active seasonal membership is hidden
-  // from the public, and so is its number. public_properties is the one
-  // definition of "publicly visible", so the check reads it, in parallel.
+  // C31: a property the public cannot see (e.g. an inactive company's) keeps
+  // its number too. public_properties is the one definition of "publicly
+  // visible", so the check reads it, in parallel.
   const shown =
     kind === "property"
       ? Promise.resolve(

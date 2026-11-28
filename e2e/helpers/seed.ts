@@ -108,9 +108,8 @@ export type TestUserMap = Record<
 // ---------------------------------------------------------------------------
 
 /**
- * C31: a rental is public only while its owner holds an active seasonal
- * membership, so the renter's seeded rentals need one to appear on public
- * pages. The renter membership spec clears it and calls this again after.
+ * C31: posting a rental needs an active seasonal membership, so the renter
+ * holds one. The renter membership spec clears it and calls this again after.
  * Deleting the profile cascades it away.
  */
 export async function seedRenterMembership(): Promise<void> {

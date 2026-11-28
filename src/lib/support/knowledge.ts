@@ -36,7 +36,7 @@ export function cabinetLabel(cabinet: SupportCabinet): string {
 const SHARED_MAP = `- /create "განცხადების დამატება" (orange button in the header, the cabinet switcher and dashboards): pick a category, then fill in its form.
 - Cabinet switcher: the name chip at the top of the sidebar opens "სივრცის შეცვლა" with the user's cabinets, "შესვლის მეთოდები" (/dashboard/account), "მესაკუთრეობის დადასტურება" (/dashboard/account/ownership; only for users with a rental, hotel or sale listing) and "სტუმრის რეჟიმი" (/dashboard/guest).
 - Header bell: notifications from every cabinet; "ყველას ნახვა" opens /notifications.
-- Deleting a listing: the trash button "განცხადების წაშლა" on the listing's card (rentals and sales cabinets, services-type cabinets, food; cleaning listings in the Cleaner cabinet's /dashboard/cleaner/parameters). A window shows what will be lost; "სამუდამოდ წაშლა" removes it for good, with its bookings, files and job applications, and there is no refund for an active VIP or discount.
+- Deleting a listing: owners cannot delete a listing themselves, their cabinets have no delete button; only the site's administrators can (in the admin cabinet, /dashboard/admin/listings). An owner who wants one removed asks the site team (/contact). Removal is permanent, takes the listing's bookings, files and job applications with it, and there is no refund for an active VIP or discount.
 - On phones the sidebar is replaced by a bottom bar with 3 tabs and "მეტი" (more); its first tab is always "მთავარი" (the cabinet's home).
 - Public pages: /pricing (prices), /faq, /contact.`;
 
@@ -157,7 +157,7 @@ Uploads
 
 Rentals and membership
 - Posting a rental needs an active seasonal membership (summer April-October, winter November-March). Buy it on "ჩემი ბინები" (/dashboard/renter) with "წევრობის გააქტიურება" (or "შემდეგი სეზონის წევრობა"), pay from the balance or by card, then "გადახდა და დასადასტურებლად გაგზავნა". It starts after admin approval; a rejected request is refunded to the balance.
-- Rentals (hotels included) are visible on the site only while the owner's membership is active right now. When it lapses they disappear from the site at once but stay in the dashboard.
+- The membership is needed only to post. A published rental (hotels included) stays visible on the site after the membership ends.
 
 Promotion
 - On "ბალანსი და VIP": SUPER VIP = top of search and first in the home page's VIP section; VIP = a badge and a place in that section after the SUPER VIP listings; the discount badge (package card "ფასდაკლების ბეიჯი") = a 1-90% discount the owner chooses, for a limited time, shown in hot offers. Standard VIP is not available while SUPER VIP is active; buying SUPER VIP ends a standard VIP. Every package card there, SMS included, stays greyed out until the owner has at least one listing that page can promote, in any status (the renter and seller pages count every property, the transport, entertainment, employment and services pages every listing of those four, the food page restaurants); a short balance does not grey it out: the payment window asks for the missing amount by card.

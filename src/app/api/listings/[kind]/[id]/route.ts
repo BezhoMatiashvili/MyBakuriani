@@ -1,5 +1,5 @@
 import { revalidateTag } from "next/cache";
-import { getCurrentUser } from "@/lib/auth/current-user";
+import { requireAdmin } from "@/lib/auth/require-admin";
 import { listingTag } from "@/lib/data/getCachedPublicListing";
 import { revalidateListingLists } from "@/lib/data/revalidateListings";
 import {
@@ -15,8 +15,8 @@ import { isUuid } from "@/lib/utils/uuid";
 
 export const runtime = "nodejs";
 
-// Permanent listing delete (C64), for the listing's owner or an admin.
-// delete_listing() checks which of the two the caller is.
+// Permanent listing delete (C64), admins only: owners cannot delete a listing.
+// delete_listing() is service_role only, so this route is the only way to it.
 // GET: what would be lost. DELETE: delete.
 
 type Context = { params: Promise<{ kind: string; id: string }> };
@@ -37,17 +37,17 @@ export async function DELETE(_request: Request, context: Context) {
 }
 
 async function handle({ params }: Context, dryRun: boolean) {
-  const user = await getCurrentUser();
-  if (!user) return json({ error: "unauthenticated" }, 401);
+  const guard = await requireAdmin();
+  if (!guard.ok) return guard.response;
 
   const { kind, id: rawId } = await params;
   const id = rawId.toLowerCase();
   if (!isListingKind(kind) || !isUuid(id))
     return json({ error: "not_found" }, 404);
 
-  const db = createServiceClient(user.id);
+  const db = createServiceClient(guard.admin.userId);
   const { data, error } = await db.rpc("delete_listing", {
-    p_actor_id: user.id,
+    p_actor_id: guard.admin.userId,
     p_kind: kind,
     p_id: id,
     p_dry_run: dryRun,

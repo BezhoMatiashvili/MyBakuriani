@@ -1105,29 +1105,6 @@ function RowNote({
   const effects = row.effects ?? {};
   const lines: ReactNode[] = [];
   if (kind === "memberships") {
-    const rentals = num(effects.active_rentals) ?? 0;
-    if (
-      rentals > 0 &&
-      effects.covered_before === true &&
-      effects.covered_after === false
-    ) {
-      lines.push(
-        <span key="hide" className="font-semibold text-[#B91C1C]">
-          {t("dialog.effectHidden", { count: rentals })}
-        </span>,
-      );
-    }
-    if (
-      rentals > 0 &&
-      effects.covered_before === false &&
-      effects.covered_after === true
-    ) {
-      lines.push(
-        <span key="show" className="font-semibold text-[#15803D]">
-          {t("dialog.effectShown", { count: rentals })}
-        </span>,
-      );
-    }
     const refund = num(effects.refund) ?? 0;
     if (refund > 0) {
       lines.push(
@@ -1179,35 +1156,9 @@ function useImpactNotices(
   const changed = result.rows.filter((row) => row.outcome === "changed");
 
   if (kind === "memberships") {
-    const hide = new Map<string, number>();
-    const show = new Map<string, number>();
     let refund = 0;
     for (const row of changed) {
-      const e = row.effects ?? {};
-      const rentals = num(e.active_rentals) ?? 0;
-      if (row.user_id && rentals > 0) {
-        if (e.covered_before === true && e.covered_after === false) {
-          hide.set(row.user_id, rentals);
-        }
-        if (e.covered_before === false && e.covered_after === true) {
-          show.set(row.user_id, rentals);
-        }
-      }
-      refund += num(e.refund) ?? 0;
-    }
-    const sum = (m: Map<string, number>) =>
-      [...m.values()].reduce((a, b) => a + b, 0);
-    if (hide.size > 0) {
-      out.push({
-        tone: "danger",
-        text: t("dialog.impactHide", { users: hide.size, rentals: sum(hide) }),
-      });
-    }
-    if (show.size > 0) {
-      out.push({
-        tone: "info",
-        text: t("dialog.impactShow", { users: show.size, rentals: sum(show) }),
-      });
+      refund += num(row.effects?.refund) ?? 0;
     }
     if (refund > 0) {
       out.push({

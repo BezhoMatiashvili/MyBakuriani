@@ -20,10 +20,6 @@ import { useRealtimeSubscription } from "@/lib/hooks/useRealtime";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatPrice, formatNumber } from "@/lib/utils/format";
 import ListingActions from "@/components/dashboard/ListingActions";
-import DeleteListingDialog, {
-  DeleteListingButton,
-  type DeleteTarget,
-} from "@/components/dashboard/DeleteListingDialog";
 import { serviceViewUrl, serviceEditUrl } from "@/lib/utils/listingUrls";
 import PackagePromotionPicker from "@/components/dashboard/PackagePromotionPicker";
 import ListingPromotionBadges from "@/components/dashboard/ListingPromotionBadges";
@@ -95,8 +91,6 @@ export default function ServiceDashboardClient({
     ],
     { enabled: true, channelName: "service-dashboard-rt" },
   );
-
-  const [deleteTarget, setDeleteTarget] = useState<DeleteTarget | null>(null);
 
   return (
     <div className="space-y-6">
@@ -313,17 +307,7 @@ export default function ServiceDashboardClient({
                   )}
                   hideDiscount={category === "employment"}
                   className="border-t border-[#F1F5F9] pt-4"
-                >
-                  <DeleteListingButton
-                    onClick={() =>
-                      setDeleteTarget({
-                        kind: "service",
-                        id: s.id,
-                        title: s.title,
-                      })
-                    }
-                  />
-                </ListingActions>
+                />
               </li>
             ))}
           </ul>
@@ -356,15 +340,6 @@ export default function ServiceDashboardClient({
         onPurchased={() =>
           loadServiceData(supabase, userId, category).then(applyData)
         }
-      />
-
-      <DeleteListingDialog
-        target={deleteTarget}
-        onClose={() => setDeleteTarget(null)}
-        onDeleted={(id) => {
-          setServices((prev) => prev.filter((s) => s.id !== id));
-          void loadServiceData(supabase, userId, category).then(applyData);
-        }}
       />
     </div>
   );

@@ -937,10 +937,12 @@ const describeSetMismatch = (label, left, leftName, right, rightName) => {
   else fail(`C31: gate migration ${gateFile} raises HINT '${sqlHint}' but plans.ts matches '${hint}'`);
 }
 
-// C31 — a rental is public only while its owner's membership is active. The
-// newest public_properties definition must keep the gate's predicate (a view
-// re-created from an older text silently shows lapsed rentals again), and the
-// contact route must check that view before revealing a property's number.
+// C31 — a published rental stays public whatever its owner's membership (a
+// membership is needed only to post). The newest public_properties definition
+// must not read user_subscriptions (a view re-created from an older text
+// silently hides rentals again, and admin "active" stops matching the site),
+// and the contact route must check that view before revealing a property's
+// number.
 {
   const viewFile = readdirSync(join(root, "supabase/migrations"))
     .filter((f) => f.endsWith(".sql"))
@@ -948,17 +950,9 @@ const describeSetMismatch = (label, left, leftName, right, rightName) => {
     .filter((f) => /VIEW public\.public_properties\b/.test(read(join("supabase/migrations", f))))
     .at(-1);
   const view = viewFile && read(join("supabase/migrations", viewFile)).match(/CREATE OR REPLACE VIEW public\.public_properties\b[^;]*;/)?.[0];
-  const needed = [
-    /COALESCE\(pr\.is_for_sale, false\) OR \(EXISTS/,
-    /FROM (?:public\.)?user_subscriptions s/, // pg_get_viewdef prints it unqualified
-    /s\.user_id = pr\.owner_id/,
-    /s\.status = 'active'/,
-    /s\.starts_at <= now\(\)/,
-    /s\.expires_at > now\(\)/,
-  ];
-  const missing = view ? needed.filter((re) => !re.test(view)).map(String) : ["view statement"];
-  if (missing.length) fail(`C31: ${viewFile ?? "no migration"} public_properties lacks the membership predicate: ${missing.join(", ")}`);
-  else ok(`C31: ${viewFile} hides rentals of owners without an active membership`);
+  if (!view) fail("C31: no migration with a public_properties view statement");
+  else if (/\buser_subscriptions\b/.test(view)) fail(`C31: ${viewFile} public_properties hides rentals by membership again (reads user_subscriptions)`);
+  else ok(`C31: ${viewFile} shows published rentals whatever the owner's membership`);
   const contact = read("src/app/api/listings/[kind]/[id]/contact/route.ts");
   if (/from\("public_properties"\)/.test(contact)) ok("C31: the contact route checks public_properties before revealing a property's number");
   else fail("C31: src/app/api/listings/[kind]/[id]/contact/route.ts no longer checks public_properties (a hidden rental's number is revealed)");
@@ -4567,10 +4561,12 @@ const describeSetMismatch = (label, left, leftName, right, rightName) => {
 }
 
 // ---------------------------------------------------------------------------
-// C64 — a listing is deleted one way. delete_listing() warns first (dry run),
-// stops queued texts and returns the files nothing else uses; a .delete() on
-// the table would skip all of that, and a later foreign key to a listing with
-// no delete action would make listings undeletable again.
+// C64 — a listing is deleted one way, and only by an admin. delete_listing()
+// warns first (dry run), stops queued texts and returns the files nothing else
+// uses; a .delete() on the table would skip all of that, and a later foreign
+// key to a listing with no delete action would make listings undeletable again.
+// The function still accepts the owner, so the route's admin guard is what
+// keeps users from deleting.
 // ---------------------------------------------------------------------------
 {
   // Raw text on purpose: stripping /* */ would eat everything after
@@ -4580,27 +4576,20 @@ const describeSetMismatch = (label, left, leftName, right, rightName) => {
   const ROUTE = join("src", "app", "api", "listings", "[kind]", "[id]", "route.ts");
   const DIALOG = join("src", "components", "dashboard", "DeleteListingDialog.tsx");
   const MIGRATION = "20261127120000_listing_delete.sql";
-  // Every screen that shows an owner's (or the admin's) listing cards.
-  const SCREENS = [
-    join(dashboard, "renter", "RenterDashboardClient.tsx"),
-    join(dashboard, "renter", "listings", "page.tsx"),
-    join(dashboard, "seller", "SellerDashboardClient.tsx"),
-    join(dashboard, "seller", "listings", "page.tsx"),
-    join(dashboard, "service", "ServiceDashboardClient.tsx"),
-    join(dashboard, "food", "FoodDashboardClient.tsx"),
-    join(dashboard, "cleaner", "parameters", "page.tsx"),
-    join(dashboard, "admin", "listings", "page.tsx"),
-  ];
+  // The one screen with a delete button.
+  const SCREEN = join(dashboard, "admin", "listings", "page.tsx");
   const directDelete = /\.from\(\s*["'](?:properties|services)["']\s*\)(?:(?!;)[\s\S])*?\.delete\(/;
   for (const [file, text] of srcText) {
     if (directDelete.test(text)) problems.push(`${file} deletes a listing table directly; use DELETE /api/listings/[kind]/[id]`);
   }
-  for (const file of SCREENS) {
-    const code = srcText.get(file) ?? "";
-    if (!/<DeleteListingButton\b/.test(code) || !/<DeleteListingDialog\b/.test(code)) problems.push(`${file} needs DeleteListingButton and DeleteListingDialog`);
+  const screen = srcText.get(SCREEN) ?? "";
+  if (!/<DeleteListingButton\b/.test(screen) || !/<DeleteListingDialog\b/.test(screen)) problems.push(`${SCREEN} needs DeleteListingButton and DeleteListingDialog`);
+  for (const [file, text] of srcText) {
+    if (file !== SCREEN && /<DeleteListing(?:Button|Dialog)\b/.test(text)) problems.push(`${file} offers listing delete; only the admin listings page does`);
   }
   const route = srcText.get(ROUTE) ?? "";
-  if (!/rpc\("delete_listing"/.test(route) || !/p_actor_id: user\.id/.test(route)) problems.push(`${ROUTE} must call delete_listing as the signed-in user`);
+  if (!/const guard = await requireAdmin\(\);\s*if \(!guard\.ok\) return guard\.response;/.test(route)) problems.push(`${ROUTE} must refuse everyone but an admin`);
+  if (!/rpc\("delete_listing"/.test(route) || !/p_actor_id: guard\.admin\.userId/.test(route)) problems.push(`${ROUTE} must call delete_listing as the signed-in admin`);
   if (!/isOwnListingFile\(file, result\.ownerId\)/.test(route) || !/revalidateListingLists\(kind\)/.test(route)) problems.push(`${ROUTE} must remove only the owner's own files and revalidate the lists`);
   if (!/body\.deleted !== target\.id/.test(srcText.get(DIALOG) ?? "")) problems.push(`${DIALOG} must treat only the returned deleted id as success`);
 
@@ -4616,7 +4605,7 @@ const describeSetMismatch = (label, left, leftName, right, rightName) => {
   }
 
   if (problems.length) problems.forEach((p) => fail(`C64: ${p}`));
-  else ok(`C64: listings are deleted only through delete_listing, with a delete button on ${SCREENS.length} screens`);
+  else ok("C64: listings are deleted only through delete_listing, by an admin, from the admin listings page");
 }
 
 // ---------------------------------------------------------------------------

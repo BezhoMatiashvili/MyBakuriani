@@ -136,9 +136,9 @@ function one<T>(v: T | T[] | null): T | null {
   return Array.isArray(v) ? (v[0] ?? null) : v;
 }
 
-// The listings among these candidates that public_properties serves. C31 hides a
-// rental whose owner's membership lapsed, so a link to it would open a 404. A
-// failed lookup only drops the links: the check-in still goes out.
+// The listings among these candidates that public_properties serves (C31): a
+// link to any other listing would open a 404. A failed lookup only drops the
+// links: the check-in still goes out.
 async function publicPropertyIds(
   db: SbClient,
   candidates: Candidate[],

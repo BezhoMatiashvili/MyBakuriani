@@ -159,42 +159,6 @@ export function revalidatePromotedListings(result: ChangeResult): void {
   for (const kind of kinds) revalidateListingLists(kind);
 }
 
-/**
- * Busts the rentals of owners whose cover flipped (C31: public_properties
- * shows a rental only while its owner is covered right now).
- */
-export async function revalidateCoveredRentals(
-  result: ChangeResult,
-): Promise<void> {
-  if (!result.applied) return;
-  const owners = new Set<string>();
-  for (const row of result.rows) {
-    const effects = row.effects ?? {};
-    if (
-      row.outcome === "changed" &&
-      row.user_id &&
-      typeof effects.covered_before === "boolean" &&
-      effects.covered_before !== effects.covered_after
-    ) {
-      owners.add(row.user_id);
-    }
-  }
-  if (owners.size === 0) return;
-  const { data, error } = await createServiceClient()
-    .from("properties")
-    .select("id")
-    .in("owner_id", [...owners])
-    .or("is_for_sale.is.null,is_for_sale.eq.false");
-  if (error) {
-    console.error(
-      "[admin-statuses] rental lookup for revalidation failed",
-      error,
-    );
-  }
-  for (const row of data ?? []) revalidateTag(listingTag("property", row.id));
-  revalidateListingLists("property");
-}
-
 /** A company grant linked sale listings to the organization. */
 export function revalidateCompanyLinks(result: ChangeResult): void {
   if (!result.applied) return;

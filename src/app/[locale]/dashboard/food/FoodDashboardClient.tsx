@@ -10,10 +10,6 @@ import { useRealtimeSubscription } from "@/lib/hooks/useRealtime";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatPrice, formatNumber } from "@/lib/utils/format";
 import ListingActions from "@/components/dashboard/ListingActions";
-import DeleteListingDialog, {
-  DeleteListingButton,
-  type DeleteTarget,
-} from "@/components/dashboard/DeleteListingDialog";
 import PackagePromotionPicker from "@/components/dashboard/PackagePromotionPicker";
 import ListingPromotionBadges from "@/components/dashboard/ListingPromotionBadges";
 import type { VipInfoTier } from "@/components/renter/VipInfoModal";
@@ -52,7 +48,6 @@ export default function FoodDashboardClient({
     listingId?: string;
   }>({ open: false, tier: "super-vip" });
   const [kpis, setKpis] = useState<OwnerStats | null>(initial.kpis);
-  const [deleteTarget, setDeleteTarget] = useState<DeleteTarget | null>(null);
 
   // Live: restaurant status changes refresh without reload.
   useRealtimeSubscription(
@@ -254,17 +249,7 @@ export default function FoodDashboardClient({
               restaurant.is_super_vip,
               restaurant.vip_expires_at,
             )}
-          >
-            <DeleteListingButton
-              onClick={() =>
-                setDeleteTarget({
-                  kind: "service",
-                  id: restaurant.id,
-                  title: restaurant.title,
-                })
-              }
-            />
-          </ListingActions>
+          />
         )}
         {!restaurant && (
           <Link
@@ -304,18 +289,6 @@ export default function FoodDashboardClient({
         }
         target="service"
         onPurchased={() => loadFoodData(supabase, userId).then(apply)}
-      />
-
-      <DeleteListingDialog
-        target={deleteTarget}
-        onClose={() => setDeleteTarget(null)}
-        onDeleted={() => {
-          // apply() keeps the current card when it gets no restaurant, so
-          // clear it first; an older listing takes its place if there is one.
-          setRestaurant(null);
-          setPublished(false);
-          void loadFoodData(supabase, userId).then(apply);
-        }}
       />
     </div>
   );

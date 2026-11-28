@@ -247,19 +247,12 @@ export default function MembershipsTab({
         const total = row.rental_count ?? 0;
         if (total === 0) return <span className="text-[#94A3B8]">0</span>;
         return (
-          <div className="space-y-0.5 text-[12px]">
-            <p className="tabular-nums text-[#0F172A]">
-              {t("cells.rentalsCount", {
-                active: row.active_rental_count ?? 0,
-                total,
-              })}
-            </p>
-            {!row.covered_now && (
-              <p className="font-bold text-[#B91C1C]">
-                {t("cells.rentalsHidden")}
-              </p>
-            )}
-          </div>
+          <p className="text-[12px] tabular-nums text-[#0F172A]">
+            {t("cells.rentalsCount", {
+              active: row.active_rental_count ?? 0,
+              total,
+            })}
+          </p>
         );
       },
     },
