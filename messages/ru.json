@@ -4920,7 +4920,8 @@
       "entertainment": "Развлечения",
       "employment": "Работа"
     },
-    "searchPlaceholder": "Поиск (ID, название, владелец)...",
+    "searchPlaceholder": "Поиск (ID, имя, телефон)...",
+    "searchSummary": "{count, plural, one {# объявление} few {# объявления} many {# объявлений} other {# объявления}} · {owners, plural, one {# владелец} few {# владельца} many {# владельцев} other {# владельца}}",
     "colObject": "Объект",
     "colOwner": "Владелец",
     "colPrice": "Цена",

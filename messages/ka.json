@@ -4920,7 +4920,8 @@
       "entertainment": "გართობა",
       "employment": "დასაქმება"
     },
-    "searchPlaceholder": "ძიება (ID, სახელი, მფლობელი)...",
+    "searchPlaceholder": "ID, სახელი ან ტელეფონი...",
+    "searchSummary": "{count} განცხადება · {owners} მფლობელი",
     "colObject": "ობიექტი",
     "colOwner": "მფლობელი",
     "colPrice": "ფასი",

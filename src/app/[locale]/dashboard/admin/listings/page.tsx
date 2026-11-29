@@ -28,7 +28,12 @@ import { formatPrice, formatSaleOwnPrice } from "@/lib/utils/format";
 import { propertyViewUrl, serviceViewUrl } from "@/lib/utils/listingUrls";
 import type { Tables } from "@/lib/types/database";
 import ListingNumber from "@/components/shared/ListingNumber";
-import { stripListingIdPrefix } from "@/lib/listing-number";
+import {
+  CATEGORY_VALUES,
+  inCategory,
+  searchListings,
+  type ListingCategory,
+} from "@/lib/admin-listing-search";
 
 type ListingRow = {
   id: string;
@@ -37,7 +42,9 @@ type ListingRow = {
   title: string;
   status: string | null;
   views_count: number | null;
-  owner: { display_name: string } | null;
+  owner_id: string;
+  owner: { display_name: string; phone: string | null } | null;
+  phone: string | null;
   price_per_night?: number | null;
   // A sale's price columns (C54), printed in its seller's currency.
   sale_price: number | null;
@@ -49,16 +56,6 @@ type ListingRow = {
   is_new?: boolean | null;
   is_for_sale?: boolean | null;
 };
-
-const CATEGORY_VALUES = [
-  "all",
-  "property",
-  "transport",
-  "services",
-  "food",
-  "entertainment",
-  "employment",
-] as const;
 
 const STATUS_BADGES: Record<string, string> = {
   active: "border-[#D1FAE5] bg-[#ECFDF5] text-[#10B981]",
@@ -81,8 +78,7 @@ export default function ListingsPage() {
       })),
     [t],
   );
-  const [category, setCategory] =
-    useState<(typeof CATEGORY_OPTIONS)[number]["value"]>("all");
+  const [category, setCategory] = useState<ListingCategory>("all");
   const [menuOpen, setMenuOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
@@ -99,9 +95,7 @@ export default function ListingsPage() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await fetch(`/api/admin/listings?category=${category}`, {
-        cache: "no-store",
-      });
+      const res = await fetch("/api/admin/listings", { cache: "no-store" });
       const text = await res.text();
       const payload = text
         ? (JSON.parse(text) as { error?: string; rows?: unknown[] })
@@ -111,7 +105,7 @@ export default function ListingsPage() {
       }
       type RowPayload = (Tables<"properties"> | Tables<"services">) & {
         kind: "property" | "service";
-        owner: { display_name: string } | null;
+        owner: ListingRow["owner"];
       };
       setRows(
         (payload.rows as RowPayload[]).map((r) => {
@@ -125,7 +119,9 @@ export default function ListingsPage() {
             title: r.title,
             status: r.status,
             views_count: r.views_count ?? 0,
+            owner_id: r.owner_id,
             owner: r.owner,
+            phone: r.phone,
             price_per_night: isProperty ? asProperty.price_per_night : null,
             sale_price: isProperty ? asProperty.sale_price : null,
             sale_price_gel: isProperty ? asProperty.sale_price_gel : null,
@@ -154,11 +150,10 @@ export default function ListingsPage() {
     } finally {
       setLoading(false);
     }
-  }, [category]);
+  }, []);
 
   useEffect(() => {
     load();
-    setExpandedId(null);
   }, [load]);
 
   async function setStatus(
@@ -216,18 +211,26 @@ export default function ListingsPage() {
   const currentCategory =
     CATEGORY_OPTIONS.find((o) => o.value === category) ?? CATEGORY_OPTIONS[0];
 
-  const filteredRows = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    if (!q) return rows;
-    return rows.filter(
-      (r) =>
-        r.id.toLowerCase().includes(q) ||
-        (r.listing_number != null &&
-          String(r.listing_number).includes(stripListingIdPrefix(q))) ||
-        r.title.toLowerCase().includes(q) ||
-        (r.owner?.display_name ?? "").toLowerCase().includes(q),
-    );
-  }, [rows, search]);
+  // The category narrows what the search found: an ID or a phone is looked up
+  // among all listings first.
+  const filteredRows = useMemo(
+    () =>
+      searchListings(rows, search).filter((r) => inCategory(r, category)),
+    [rows, search, category],
+  );
+  const ownerCount = new Set(filteredRows.map((r) => r.owner_id)).size;
+
+  function pickCategory(next: ListingCategory) {
+    if (next !== category) setExpandedId(null);
+    setCategory(next);
+  }
+
+  function changeSearch(next: string) {
+    // Every new search starts from all categories: a leftover filter would hide
+    // part of what the person uploaded, even the listing whose ID was typed.
+    if (next.trim() && next.trim() !== search.trim()) pickCategory("all");
+    setSearch(next);
+  }
 
   return (
     <div className="bg-[#F8FAFC]">
@@ -265,7 +268,7 @@ export default function ListingsPage() {
                       key={option.value}
                       type="button"
                       onClick={() => {
-                        setCategory(option.value);
+                        pickCategory(option.value);
                         setMenuOpen(false);
                       }}
                       className={`flex h-[44px] w-full items-center justify-between border-t border-[#F8FAFC] px-4 text-left first:border-t-0 ${
@@ -296,10 +299,18 @@ export default function ListingsPage() {
 
         <AdminSearchInput
           value={search}
-          onChange={setSearch}
+          onChange={changeSearch}
           placeholder={t("searchPlaceholder")}
           className="mb-4"
         />
+        {search.trim() && !loading && filteredRows.length > 0 ? (
+          <p className="-mt-2 mb-4 text-[13px] font-bold text-[#64748B]">
+            {t("searchSummary", {
+              count: filteredRows.length,
+              owners: ownerCount,
+            })}
+          </p>
+        ) : null}
 
         <div className="w-full overflow-hidden rounded-3xl border border-[#E2E8F0] bg-white shadow-[0_4px_20px_-2px_rgba(0,0,0,0.04)]">
           <div className="hidden lg:grid lg:grid-cols-[2fr_1fr_1fr_1fr_auto] gap-4 border-b border-[#E2E8F0] bg-[#F8FAFCCC] px-6 py-5 text-[11px] font-bold uppercase tracking-[1.2px] text-[#64748B]">

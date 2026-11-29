@@ -4920,7 +4920,8 @@
       "entertainment": "Entertainment",
       "employment": "Employment"
     },
-    "searchPlaceholder": "Search (ID, name, owner)...",
+    "searchPlaceholder": "Search (ID, name, phone)...",
+    "searchSummary": "{count, plural, one {# listing} other {# listings}} · {owners, plural, one {# owner} other {# owners}}",
     "colObject": "Listing",
     "colOwner": "Owner",
     "colPrice": "Price",

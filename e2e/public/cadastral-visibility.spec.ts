@@ -106,7 +106,7 @@ test("an admin's NAPR checkbox shows the code on the public page and hides it ag
     },
   ]);
   await adminPage.goto("/dashboard/admin/listings");
-  const search = adminPage.getByPlaceholder("ძიება (ID, სახელი, მფლობელი)...");
+  const search = adminPage.getByPlaceholder("ID, სახელი ან ტელეფონი...");
   const listingRow = adminPage
     .locator('[role="button"][aria-expanded]')
     .filter({ hasText: title("admin") });

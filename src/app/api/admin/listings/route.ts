@@ -5,66 +5,40 @@ import { createServiceClient } from "@/lib/supabase/admin";
 import { listingTag } from "@/lib/data/getCachedPublicListing";
 import { revalidateListingLists } from "@/lib/data/revalidateListings";
 import { fetchAllRows } from "@/lib/data/fetchAllRows";
-import type { Database } from "@/lib/types/database";
 
 export const runtime = "nodejs";
 
-type ServiceCategory = Database["public"]["Enums"]["service_category"];
-
-// Per-filter service categories; "all" and "property" are handled separately.
-const SERVICE_CATEGORY_MAP: Record<string, ServiceCategory[]> = {
-  transport: ["transport"],
-  services: ["cleaning", "handyman"],
-  food: ["food"],
-  entertainment: ["entertainment"],
-  employment: ["employment"],
-};
-
-export async function GET(req: NextRequest) {
+export async function GET() {
   const guard = await requireAdmin();
   if (!guard.ok) return guard.response;
-  const { searchParams } = req.nextUrl;
-  const category = searchParams.get("category") ?? "all";
   const db = createServiceClient();
 
-  // Every listing, newest first: the screen searches only what it receives, so
-  // a cap would make older listings impossible to find (C63).
+  // Every property AND service, newest first: the screen searches and filters
+  // only what it receives, so a cap would make older listings impossible to
+  // find (C63). The owner's phone is searched there.
   const allProperties = () =>
     fetchAllRows((from, to) =>
       db
         .from("properties")
-        .select("*, owner:profiles!properties_owner_id_fkey(display_name)")
+        .select(
+          "*, owner:profiles!properties_owner_id_fkey(display_name, phone)",
+        )
         .order("created_at", { ascending: false })
         .order("id")
         .range(from, to),
     );
 
-  const allServices = (categories?: ServiceCategory[]) =>
-    fetchAllRows((from, to) => {
-      let q = db
+  const allServices = () =>
+    fetchAllRows((from, to) =>
+      db
         .from("services")
-        .select("*, owner:profiles!services_owner_id_fkey(display_name)");
-      if (categories) q = q.in("category", categories);
-      return q
+        .select("*, owner:profiles!services_owner_id_fkey(display_name, phone)")
         .order("created_at", { ascending: false })
         .order("id")
-        .range(from, to);
-    });
-
-  const respond = <T>(rows: T[]) => Response.json({ rows, total: rows.length });
+        .range(from, to),
+    );
 
   try {
-    if (category === "property") {
-      const data = await allProperties();
-      return respond(data.map((row) => ({ ...row, kind: "property" })));
-    }
-
-    if (category in SERVICE_CATEGORY_MAP) {
-      const data = await allServices(SERVICE_CATEGORY_MAP[category]);
-      return respond(data.map((row) => ({ ...row, kind: "service" })));
-    }
-
-    // "all": every property AND service across the whole platform, merged.
     const [properties, services] = await Promise.all([
       allProperties(),
       allServices(),
@@ -77,7 +51,7 @@ export async function GET(req: NextRequest) {
       const tb = b.created_at ? new Date(b.created_at).getTime() : 0;
       return tb - ta;
     });
-    return respond(rows);
+    return Response.json({ rows, total: rows.length });
   } catch (err) {
     const message = (err as { message?: string }).message ?? "error";
     return Response.json({ error: message }, { status: 500 });

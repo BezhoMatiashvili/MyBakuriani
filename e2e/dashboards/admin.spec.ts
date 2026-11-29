@@ -418,7 +418,7 @@ test.describe("Audit panel sale price (C54)", () => {
       await adminPage.goto("/dashboard/admin/listings");
       if (!(await assertDashboard(adminPage))) return;
       await adminPage
-        .getByPlaceholder("ძიება (ID, სახელი, მფლობელი)...")
+        .getByPlaceholder("ID, სახელი ან ტელეფონი...")
         .fill(title);
       await adminPage
         .locator('[role="button"][aria-expanded]', { hasText: title })
