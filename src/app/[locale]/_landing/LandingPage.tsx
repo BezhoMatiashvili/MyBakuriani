@@ -64,7 +64,8 @@ import type {
 import BannerSlotView from "@/components/banners/BannerSlotView";
 import type { BannerCreative } from "@/lib/banner-creative";
 import { useLiveSlotCreatives } from "@/lib/banner-slots-client";
-import type { Zone } from "@/lib/zones/types";
+import { listingMapPoint, type Zone } from "@/lib/zones/types";
+import { useAllListingPins } from "@/lib/maps/useAllListingPins";
 import HomeStatusCards from "@/components/landing/HomeStatusCards";
 import { AddListingButton } from "@/components/shared/AddListingButton";
 import type { StatusCard } from "@/lib/status-cards/types";
@@ -192,6 +193,15 @@ function LandingHero({
 }) {
   const t = useTranslations("Landing");
   const [activeDropdown, setActiveDropdown] = useState<ActiveDropdown>(null);
+  // The map shows every rental (C67), read when the filters (the map's panel,
+  // and its sheet on phones) are first opened; `mapProperties` is the home's own
+  // short teaser list, shown until then.
+  const allRentalPins = useAllListingPins(
+    "rent",
+    zones,
+    mapProperties,
+    activeDropdown === "filters",
+  );
   const dropdownPortalRef = useRef<HTMLDivElement>(null);
   const filtersPortalRef = useRef<HTMLDivElement>(null);
   const filtersBoundaryRef = useRef<HTMLDivElement>(null);
@@ -219,7 +229,7 @@ function LandingHero({
       embedded
       expandable
       previewUntilExpanded={placement === "sheet"}
-      properties={mapProperties}
+      properties={allRentalPins}
       onPropertyClick={(id) => router.push(`/apartments/${id}`)}
       zones={zones}
     />
@@ -396,26 +406,32 @@ export default function LandingPage({
     setListingMode(mode);
   }, [mode, setListingMode]);
 
+  // The teaser rows' pins: all the map has until it asks for every listing
+  // (useAllListingPins in LandingHero), or if that read fails.
   const mapProperties = useMemo<MapProperty[]>(() => {
     const seen = new Set<string>();
     const all = [...(serverHotOffers ?? []), ...(serverHotels ?? [])];
-    return all
-      .filter((p) => {
-        if (!p.location_lat || !p.location_lng || seen.has(p.id)) return false;
-        seen.add(p.id);
-        return true;
-      })
-      .map((p) => ({
-        id: p.id,
-        title: p.title,
-        price: p.is_for_sale ? Number(p.sale_price) : Number(p.price_per_night),
-        lat: Number(p.location_lat),
-        lng: Number(p.location_lng),
-        isVip: p.is_vip ?? false,
-        isSuperVip: p.is_super_vip ?? false,
-        photo: Array.isArray(p.photos) ? (p.photos[0] as string) : undefined,
-      }));
-  }, [serverHotOffers, serverHotels]);
+    return all.flatMap((p) => {
+      const point = listingMapPoint(zones, p);
+      if (!point || seen.has(p.id)) return [];
+      seen.add(p.id);
+      return [
+        {
+          id: p.id,
+          title: p.title,
+          price: p.is_for_sale
+            ? Number(p.sale_price)
+            : Number(p.price_per_night),
+          lat: point.lat,
+          lng: point.lng,
+          approximate: point.approximate || undefined,
+          isVip: p.is_vip ?? false,
+          isSuperVip: p.is_super_vip ?? false,
+          photo: Array.isArray(p.photos) ? (p.photos[0] as string) : undefined,
+        },
+      ];
+    });
+  }, [serverHotOffers, serverHotels, zones]);
 
   // Use server data if available, otherwise fall back to mock
   const hasServerData = serverHotOffers && serverHotOffers.length > 0;

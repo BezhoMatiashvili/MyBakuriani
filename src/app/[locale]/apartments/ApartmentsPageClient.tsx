@@ -30,6 +30,7 @@ import { RentBuyToggle } from "@/components/search/RentBuyToggle";
 import { cn } from "@/lib/utils";
 import { HERO_NOISE_BACKGROUND } from "@/lib/utils/heroTexture";
 import { useActiveZones } from "@/lib/zones/client";
+import { listingMapPoint } from "@/lib/zones/types";
 import type { MapProperty } from "@/components/maps/BakurianiMap";
 import StatusCards from "@/components/landing/StatusCards";
 import type { StatusCard } from "@/lib/status-cards/types";
@@ -262,23 +263,32 @@ export default function ApartmentsPageClient({
     listingsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
 
+  // Every listing is on the map (C67): its own pin, or the centre of its zone.
+  const { zones: mapZones } = useActiveZones();
   const mapProperties = useMemo<MapProperty[]>(
     () =>
-      properties
-        .filter((p) => p.location_lat && p.location_lng)
-        .map((p) => ({
-          id: p.id,
-          title: p.title,
-          price: p.is_for_sale
-            ? Number(p.sale_price)
-            : Number(p.price_per_night),
-          lat: Number(p.location_lat),
-          lng: Number(p.location_lng),
-          isVip: p.is_vip ?? false,
-          isSuperVip: p.is_super_vip ?? false,
-          photo: Array.isArray(p.photos) ? (p.photos[0] as string) : undefined,
-        })),
-    [properties],
+      properties.flatMap((p) => {
+        const point = listingMapPoint(mapZones, p);
+        if (!point) return [];
+        return [
+          {
+            id: p.id,
+            title: p.title,
+            price: p.is_for_sale
+              ? Number(p.sale_price)
+              : Number(p.price_per_night),
+            lat: point.lat,
+            lng: point.lng,
+            approximate: point.approximate || undefined,
+            isVip: p.is_vip ?? false,
+            isSuperVip: p.is_super_vip ?? false,
+            photo: Array.isArray(p.photos)
+              ? (p.photos[0] as string)
+              : undefined,
+          },
+        ];
+      }),
+    [properties, mapZones],
   );
 
   // A hotel's pin opens its own /hotels/<id> page (no 308 hop).

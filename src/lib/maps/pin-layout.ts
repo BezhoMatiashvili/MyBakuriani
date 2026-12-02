@@ -22,8 +22,24 @@ export interface PinBox {
   /** Size of its price pill, in px. */
   w: number;
   h: number;
-  /** Lower ranks are placed first (SUPER VIP 0, VIP 1, the rest 2). */
+  /** Lower ranks are placed first (see pinRank). */
   rank: number;
+}
+
+/**
+ * A listing's placement rank: SUPER VIP, VIP, then the rest, and inside a tier an
+ * approximate pin (the centre of its zone, C67) after the exact ones, so a
+ * listing with no pin of its own never takes the spot of one whose owner set it.
+ */
+export function pinRank(listing: {
+  isSuperVip?: boolean;
+  isVip?: boolean;
+  approximate?: boolean;
+}): number {
+  return (
+    (listing.isSuperVip ? 0 : listing.isVip ? 1 : 2) * 2 +
+    (listing.approximate ? 1 : 0)
+  );
 }
 
 export interface PinPlacement {

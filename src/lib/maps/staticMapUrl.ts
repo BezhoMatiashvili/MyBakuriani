@@ -12,6 +12,8 @@ export interface StaticMapPin {
   lng: number;
   /** VIP / SUPER VIP — amber pin, matching the interactive map's VIP border. */
   highlight?: boolean;
+  /** The centre of the listing's zone, not its own pin (C67): a grey pin. */
+  approximate?: boolean;
 }
 
 export interface StaticMapView {
@@ -32,7 +34,11 @@ export interface StaticMapOptions {
 
 const STYLE = "mapbox/light-v11"; // MapboxCanvas's MAPBOX_STYLE
 const MAX_SIDE = 1280; // API limit per side (before @2x)
-const MAX_PINS = 80; // keeps the URL well under the API's 8192-char cap
+// The API's URL cap is 8192 characters. Pins are drawn while they fit under
+// this (about 250 of them), not up to a fixed count: a count of 80 left most of
+// a 138-listing catalogue off the picture.
+const MAX_URL_LENGTH = 8000;
+const POSITION_MAX = 40; // "lng,lat,zoom" is at most ~26 characters
 // Same as the interactive map's fitBounds({ padding: 40, maxZoom: 15 }),
 // except the top, which also clears BakurianiMap's top-right expand button
 // (12px inset + 44px) and the ~35px pin standing on each point.
@@ -109,6 +115,9 @@ export function fitStaticMapView(
 
 const coord = (value: number) => Number(value.toFixed(5));
 
+const pinOverlay = (pin: StaticMapPin) =>
+  `pin-s+${pin.highlight ? "f59e0b" : pin.approximate ? "94a3b8" : "2563eb"}(${coord(pin.lng)},${coord(pin.lat)})`;
+
 export function staticMapUrl({
   token,
   width,
@@ -120,17 +129,31 @@ export function staticMapUrl({
   const h = Math.min(MAX_SIDE, Math.round(height));
   if (!token || w < 1 || h < 1) return null;
 
-  const drawn = pins.filter(isValidPin).slice(0, MAX_PINS);
+  // Every valid pin that fits the URL. Past the cap the approximate ones go
+  // first (a zone's centre says least); the drawing order stays as given, so an
+  // approximate pin is never painted over an exact one.
+  const valid = pins.filter(isValidPin);
+  let room =
+    MAX_URL_LENGTH -
+    (`https://api.mapbox.com/styles/v1/${STYLE}/static/`.length +
+      POSITION_MAX +
+      `/${w}x${h}@2x?access_token=${encodeURIComponent(token)}`.length +
+      1);
+  const kept = new Set<StaticMapPin>();
+  for (const pin of [...valid].sort(
+    (a, b) => Number(!!a.approximate) - Number(!!b.approximate),
+  )) {
+    const cost = pinOverlay(pin).length + 1; // + the comma between overlays
+    if (cost > room) break;
+    room -= cost;
+    kept.add(pin);
+  }
+  const drawn = valid.filter((pin) => kept.has(pin));
   const target =
     view ?? (drawn.length > 0 ? fitStaticMapView(drawn, w, h) : null);
   if (!target) return null;
 
-  const overlay = drawn
-    .map(
-      (pin) =>
-        `pin-s+${pin.highlight ? "f59e0b" : "2563eb"}(${coord(pin.lng)},${coord(pin.lat)})`,
-    )
-    .join(",");
+  const overlay = drawn.map(pinOverlay).join(",");
   const position = `${coord(target.lng)},${coord(target.lat)},${Number(target.zoom.toFixed(2))}`;
   const path = overlay ? `${overlay}/${position}` : position;
 

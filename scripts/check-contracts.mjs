@@ -4530,6 +4530,8 @@ const describeSetMismatch = (label, left, leftName, right, rightName) => {
   const stripComments = (code) => code.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'`])\/\/[^\n]*/g, "$1");
   const routes = join("src", "app", "[locale]");
   const adminRoute = join("src", "app", "api", "admin", "listings", "route.ts");
+  // The home maps' read of every listing (C67): a list like any other.
+  const mapRoute = join("src", "app", "api", "map-listings", "route.ts");
   const TEASERS = [
     join(routes, "page.tsx"), // the home rows
     join(routes, "l", "[code]", "route.ts"), // a two-row id lookup
@@ -4541,7 +4543,8 @@ const describeSetMismatch = (label, left, leftName, right, rightName) => {
   for (const [file, text] of srcText) {
     const code = stripComments(text);
     const isAdmin = file === adminRoute;
-    const isPublic = file.startsWith(join(routes, "x").slice(0, -1)) && !TEASERS.includes(file) && !PRIVATE.some((dir) => file.startsWith(dir));
+    const isPublic =
+      (file.startsWith(join(routes, "x").slice(0, -1)) && !TEASERS.includes(file) && !PRIVATE.some((dir) => file.startsWith(dir))) || file === mapRoute;
     if (!isAdmin && !isPublic) continue;
     const reads = (code.match(isAdmin ? tableRead : viewRead) ?? []).length;
     // A category page hands its rows to the crawlable index, wherever it reads them.
@@ -4556,6 +4559,7 @@ const describeSetMismatch = (label, left, leftName, right, rightName) => {
     if (/\bcount:\s*["'](?:exact|planned|estimated)["']/.test(code)) problems.push(`${file}: no count option (the batch past the last row answers 416)`);
   }
   if (!checked.includes(adminRoute)) problems.push(`${adminRoute} no longer reads properties/services; point this check at the admin listings list`);
+  if (!checked.includes(mapRoute)) problems.push(`${mapRoute} no longer reads the listing views; point this check at the home maps' read of every listing (C67)`);
   if (problems.length) problems.forEach((p) => fail(`C63: ${p}`));
   else ok(`C63: ${checked.length} listing lists read every row through fetchAllRows (no .limit, no count)`);
 }
@@ -4679,6 +4683,61 @@ const describeSetMismatch = (label, left, leftName, right, rightName) => {
   for (const code of named) if (!stored.has(code)) problems.push(`${matcher}: "${code}" is not an amenity code in listing-options.ts`);
   if (problems.length) problems.forEach((p) => fail(`C66: ${p}`));
   else ok(`C66: /search is computed server-side, amenities are filtered as JSON, search pushes keep the locale, ${new Set(named).size} amenity words name stored codes`);
+}
+
+// ---------------------------------------------------------------------------
+// C67 — every listing is on the map. A map that filters on the listing's own
+// pin leaves out every listing whose owner skipped it (31 of 138 on prod), and
+// a home map built from the teaser rows drew 8 of 130 rentals. So (a) no map
+// builds its pins with a bare coordinates filter: all four go through
+// listingMapPoint (own pin, else the zone's centre, marked approximate); (b) the
+// home maps read every listing when opened, from a route that does not filter
+// by mode; (c) an approximate pin is drawn differently and the phone preview's
+// URL is cut by length, not by a count.
+// ---------------------------------------------------------------------------
+{
+  const problems = [];
+  const loc = "src/app/[locale]";
+  const BUILDERS = [`${loc}/apartments/ApartmentsPageClient.tsx`, `${loc}/hotels/HotelsPageClient.tsx`, `${loc}/_landing/LandingPage.tsx`, `${loc}/_landing/SaleLandingBody.tsx`];
+  const bare = /\.filter\(\s*\(?\s*\w+\s*\)?\s*=>\s*\w+\.location_lat\s*&&\s*\w+\.location_lng/;
+  for (const [file, text] of srcText) if (bare.test(text)) problems.push(`${file} builds map pins with a bare coordinates filter; use listingMapPoint`);
+  for (const file of BUILDERS) {
+    const src = read(file);
+    if (!/\blistingMapPoint\(/.test(src) || !/approximate:\s*point\.approximate/.test(src)) problems.push(`${file}: its map pins must come from listingMapPoint and carry its approximate flag`);
+  }
+  if (!/useAllListingPins\(\s*"rent"/.test(read(`${loc}/_landing/LandingPage.tsx`)) || !/properties=\{allRentalPins\}/.test(read(`${loc}/_landing/LandingPage.tsx`)))
+    problems.push("LandingPage.tsx: the home rent map must show useAllListingPins(\"rent\", ...), not the teaser rows");
+  if (!/useAllListingPins\(\s*"sale"/.test(read(`${loc}/_landing/SaleLandingBody.tsx`))) problems.push('SaleLandingBody.tsx: the home sale map must show useAllListingPins("sale", ...), not the teaser rows');
+
+  const zones = read("src/lib/zones/types.ts");
+  if (/^\s*import\b|\bfrom\s+["']|\brequire\(/m.test(zones)) problems.push("src/lib/zones/types.ts must stay import-free (scripts/unit loads it bare)");
+  if (!/export function listingMapPoint\(/.test(zones) || !/approximate:\s*true/.test(zones)) problems.push("src/lib/zones/types.ts: listingMapPoint must fall back to the zone's centre as approximate");
+  const pinsLib = read("src/lib/maps/map-listings.ts");
+  if (/^\s*import\b|\bfrom\s+["']|\brequire\(/m.test(pinsLib)) problems.push("src/lib/maps/map-listings.ts must stay import-free (scripts/unit loads it bare)");
+  const path = /MAP_LISTINGS_PATH = "([^"]+)"/.exec(pinsLib)?.[1] ?? "";
+  if (!path || !existsSync(join(root, "src", "app", path, "route.ts"))) problems.push(`MAP_LISTINGS_PATH (${path || "missing"}) must name a route under src/app`);
+  const hook = read("src/lib/maps/useAllListingPins.ts");
+  if (!/\bMAP_LISTINGS_PATH\b/.test(hook) || !/if \(!enabled\) return;/.test(hook)) problems.push("src/lib/maps/useAllListingPins.ts must read MAP_LISTINGS_PATH only once the map is opened (enabled)");
+  const route = read("src/app/api/map-listings/route.ts");
+  if (/\.eq\(\s*["']is_for_sale["']/.test(route)) problems.push("src/app/api/map-listings/route.ts must not filter by is_for_sale: the rent and the sale map both read it");
+  if (!/location_lat/.test(route) || !/location_lng/.test(route) || !/sale_price_gel/.test(route) || !/sale_price_currency/.test(route))
+    problems.push("src/app/api/map-listings/route.ts must select the pin (location_lat, location_lng) and the sale price pair (C54)");
+
+  const canvas = read("src/components/maps/MapboxCanvas.tsx");
+  if (!/property\.approximate/.test(canvas) || !/border-dashed/.test(canvas) || !/approximateLabel/.test(canvas)) problems.push("MapboxCanvas.tsx must draw an approximate pin dashed and say so on its card");
+  if (!/rank:\s*pinRank\(property\)/.test(canvas) || !/approximate\s*\?\s*1\s*:\s*0/.test(read("src/lib/maps/pin-layout.ts"))) problems.push("MapboxCanvas.tsx must rank its pins with pin-layout.ts:pinRank, which puts an approximate pin after the exact ones of its tier");
+  const mapComp = read("src/components/maps/BakurianiMap.tsx");
+  if (!/approximate:\s*p\.approximate/.test(mapComp) || !/approximateLabel=\{t\("approximateLocation"\)\}/.test(mapComp)) problems.push("BakurianiMap.tsx must pass approximate to the phone preview and the card label to the canvas");
+  for (const lang of ["ka", "en", "ru"]) {
+    if (!String(JSON.parse(read(`messages/${lang}.json`)).BakurianiMap?.approximateLocation ?? "").trim()) problems.push(`messages/${lang}.json: BakurianiMap.approximateLocation is missing`);
+  }
+  const preview = read("src/lib/maps/staticMapUrl.ts");
+  const urlCap = Number(/const MAX_URL_LENGTH = (\d+)/.exec(preview)?.[1] ?? 0);
+  if (!urlCap || urlCap > 8192 - 64) problems.push(`staticMapUrl.ts: MAX_URL_LENGTH (${urlCap || "missing"}) must leave room under the API's 8192-character cap`);
+  if (/\.slice\(0,\s*MAX_PINS\)|\bMAX_PINS\b/.test(preview)) problems.push("staticMapUrl.ts must cut the pins by URL length, not by a fixed count");
+
+  if (problems.length) problems.forEach((p) => fail(`C67: ${p}`));
+  else ok(`C67: ${BUILDERS.length} maps place every listing through listingMapPoint (own pin, else its zone's centre, marked approximate); the home maps read every listing from ${path} once opened; the phone preview stops at ${urlCap} URL characters, not at a count`);
 }
 
 if (failures) {

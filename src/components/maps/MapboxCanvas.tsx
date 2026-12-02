@@ -8,7 +8,12 @@ import { useCallback, useEffect, useRef } from "react";
 import mapboxgl from "mapbox-gl";
 import type { Zone } from "@/lib/zones/types";
 import { useMoney, type MoneyFormat } from "@/lib/currency/client";
-import { DOT_SIZE, layoutPins, type PinBox } from "@/lib/maps/pin-layout";
+import {
+  DOT_SIZE,
+  layoutPins,
+  pinRank,
+  type PinBox,
+} from "@/lib/maps/pin-layout";
 import type { MapProperty, RouteDisplay } from "./BakurianiMap";
 
 // ── Mapbox light basemap (closest built-in equivalent to the previous
@@ -35,24 +40,42 @@ function pinPriceText(
 function pillBaseClasses(): string {
   return "bk-pill cursor-pointer whitespace-nowrap rounded-full px-3 py-2 text-[12px] font-bold leading-none shadow-[0px_2px_8px_rgba(0,0,0,0.12)] transition-all duration-150 hover:scale-110";
 }
-function pillStateClasses(isSelected: boolean, isVip?: boolean): string {
+// A dashed outline marks an approximate pin (C67): the centre of the listing's
+// zone, because its owner set no pin. Whole class strings, so Tailwind sees them.
+function pillStateClasses(
+  isSelected: boolean,
+  isVip?: boolean,
+  approximate?: boolean,
+): string {
   return isSelected
     ? "scale-110 bg-[#1E293B] text-white shadow-[0px_4px_12px_rgba(0,0,0,0.3)]"
     : isVip
-      ? "border-2 border-[#F59E0B] bg-white text-[#1E293B]"
-      : "border border-[#E2E8F0] bg-white text-[#1E293B]";
+      ? approximate
+        ? "border-2 border-dashed border-[#F59E0B] bg-white text-[#1E293B]"
+        : "border-2 border-[#F59E0B] bg-white text-[#1E293B]"
+      : approximate
+        ? "border border-dashed border-[#64748B] bg-white text-[#1E293B]"
+        : "border border-[#E2E8F0] bg-white text-[#1E293B]";
 }
 
 // ── The dot a listing falls back to when no pill-sized spot is free near it
-// (lib/maps/pin-layout.ts). The DOT_SIZE box is the tap target; this is the dot. ──
-function dotClasses(isSelected: boolean, isVip?: boolean): string {
-  return `block size-3.5 rounded-full border-2 border-white shadow-[0px_1px_4px_rgba(0,0,0,0.4)] transition-all duration-150 group-hover:scale-125 ${
-    isSelected
-      ? "scale-125 bg-[#2563EB]"
+// (lib/maps/pin-layout.ts). The DOT_SIZE box is the tap target; this is the
+// dot. An approximate pin's dot is a hollow ring, not a filled one. ──
+function dotClasses(
+  isSelected: boolean,
+  isVip?: boolean,
+  approximate?: boolean,
+): string {
+  const look = isSelected
+    ? "scale-125 border-white bg-[#2563EB]"
+    : approximate
+      ? isVip
+        ? "border-[#F59E0B] bg-white"
+        : "border-[#64748B] bg-white"
       : isVip
-        ? "bg-[#F59E0B]"
-        : "bg-[#1E293B]"
-  }`;
+        ? "border-white bg-[#F59E0B]"
+        : "border-white bg-[#1E293B]";
+  return `block size-3.5 rounded-full border-2 shadow-[0px_1px_4px_rgba(0,0,0,0.4)] transition-all duration-150 group-hover:scale-125 ${look}`;
 }
 
 // ── Pin glyph (lucide MapPin) for a marker with no price. ──
@@ -87,6 +110,7 @@ function pinGlyph(): SVGSVGElement {
 function buildCardElement(
   property: MapProperty,
   priceText: string | null,
+  approximateLabel: string,
 ): { card: HTMLDivElement; priceEl: HTMLParagraphElement | null } {
   const card = document.createElement("div");
   card.className =
@@ -120,6 +144,12 @@ function buildCardElement(
     priceEl.textContent = priceText;
     body.appendChild(priceEl);
   }
+  if (property.approximate) {
+    const approximate = document.createElement("p");
+    approximate.className = "mt-0.5 text-[10px] font-medium text-[#64748B]";
+    approximate.textContent = approximateLabel;
+    body.appendChild(approximate);
+  }
   inner.appendChild(body);
   card.appendChild(inner);
   return { card, priceEl };
@@ -135,7 +165,9 @@ interface MarkerEntry {
   dotCircleEl: HTMLSpanElement;
   cardEl: HTMLDivElement;
   isVip?: boolean;
-  /** Placement order: SUPER VIP, then VIP, then the rest. */
+  /** Drawn at its zone's centre, not at an owner's pin (C67). */
+  approximate?: boolean;
+  /** Placement order (pinRank): SUPER VIP, VIP, the rest; approximate pins last in a tier. */
   rank: number;
   /** The pill's size, last measured (an estimate until it first is). */
   w: number;
@@ -154,6 +186,8 @@ export interface MapboxMapViewProps {
   initialZoom: number;
   hasProperties: boolean;
   properties?: MapProperty[];
+  /** The hover card's line for an approximate pin (BakurianiMap.approximateLocation). */
+  approximateLabel: string;
   zones: Zone[];
   selectedId: string | null;
   setSelectedId: React.Dispatch<React.SetStateAction<string | null>>;
@@ -179,6 +213,7 @@ export default function MapboxMapView({
   initialZoom,
   hasProperties,
   properties,
+  approximateLabel,
   zones,
   selectedId,
   setSelectedId,
@@ -346,7 +381,7 @@ export default function MapboxMapView({
         wrapper.appendChild(group);
 
         const pill = document.createElement("div");
-        pill.className = `${pillBaseClasses()} ${pillStateClasses(isSelected, isVip)}`;
+        pill.className = `${pillBaseClasses()} ${pillStateClasses(isSelected, isVip, property.approximate)}`;
         pill.style.minHeight = "32px";
         pill.style.minWidth = priceText != null ? "48px" : "32px";
         pill.style.display = "flex";
@@ -367,11 +402,15 @@ export default function MapboxMapView({
         dot.style.alignItems = "center";
         dot.style.justifyContent = "center";
         const dotCircle = document.createElement("span");
-        dotCircle.className = dotClasses(isSelected, isVip);
+        dotCircle.className = dotClasses(isSelected, isVip, property.approximate);
         dot.appendChild(dotCircle);
         group.appendChild(dot);
 
-        const { card, priceEl } = buildCardElement(property, priceText);
+        const { card, priceEl } = buildCardElement(
+          property,
+          priceText,
+          approximateLabel,
+        );
         group.appendChild(card);
 
         for (const el of [pill, dot]) {
@@ -415,7 +454,8 @@ export default function MapboxMapView({
           dotCircleEl: dotCircle,
           cardEl: card,
           isVip,
-          rank: property.isSuperVip ? 0 : property.isVip ? 1 : 2,
+          approximate: property.approximate,
+          rank: pinRank(property),
           // Until layoutMarkers measures it (a container that is not laid out
           // yet measures 0): px-3 + border around ~7.5px per character.
           w: priceText != null ? Math.max(48, 26 + priceText.length * 7.5) : 42,
@@ -475,7 +515,14 @@ export default function MapboxMapView({
       zoneMarkers.forEach((marker) => marker.remove());
       zoneMarkersRef.current = [];
     };
-  }, [hasProperties, properties, zones, setSelectedId, layoutMarkers]);
+  }, [
+    hasProperties,
+    properties,
+    approximateLabel,
+    zones,
+    setSelectedId,
+    layoutMarkers,
+  ]);
 
   // Re-text the priced pills and their hover-card lines on a currency pick
   // (or once the day's rate arrives) without rebuilding the markers. A pin
@@ -497,10 +544,10 @@ export default function MapboxMapView({
   useEffect(() => {
     selectedIdRef.current = selectedId;
     markersRef.current.forEach(
-      ({ pillEl, dotCircleEl, wrapperEl, cardEl, isVip }, id) => {
+      ({ pillEl, dotCircleEl, wrapperEl, cardEl, isVip, approximate }, id) => {
         const isSelected = id === selectedId;
-        pillEl.className = `${pillBaseClasses()} ${pillStateClasses(isSelected, isVip)}`;
-        dotCircleEl.className = dotClasses(isSelected, isVip);
+        pillEl.className = `${pillBaseClasses()} ${pillStateClasses(isSelected, isVip, approximate)}`;
+        dotCircleEl.className = dotClasses(isSelected, isVip, approximate);
         // A pin whose hover card is open stays on top (see its mouseenter).
         wrapperEl.style.zIndex = isSelected
           ? "1000"

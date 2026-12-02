@@ -99,6 +99,50 @@ export function nearestZoneName(
   return nearestZoneFrom(zones, lat, lng)?.name_ka ?? null;
 }
 
+/** Where a listing is drawn on a map (C67). */
+export interface ListingMapPoint {
+  lat: number;
+  lng: number;
+  /** The centre of the listing's zone, not an owner's pin: it has no usable one. */
+  approximate: boolean;
+}
+
+// Both numbers real and not (0, 0): a column read as a string, null or an
+// empty value is no pin, and neither is the Null Island a form can leave behind.
+function usablePoint(
+  lat: unknown,
+  lng: unknown,
+): { lat: number; lng: number } | null {
+  if (lat == null || lng == null || lat === "" || lng === "") return null;
+  const la = Number(lat);
+  const ln = Number(lng);
+  return Number.isFinite(la) && Number.isFinite(ln) && la !== 0 && ln !== 0
+    ? { lat: la, lng: ln }
+    : null;
+}
+
+/**
+ * Where a listing is drawn on a map: its own pin, else the centre of its zone
+ * (`approximate`), else nowhere. The create forms make the pin optional, so
+ * without the second step a listing whose owner skipped it is on no map at all
+ * (31 of 138 on prod, 2026-12-02). `zones` should be the active ones: an
+ * inactive zone (the "other" row sits at 0, 0) places nothing.
+ */
+export function listingMapPoint(
+  zones: Zone[],
+  listing: {
+    location?: string | null;
+    location_lat?: number | string | null;
+    location_lng?: number | string | null;
+  },
+): ListingMapPoint | null {
+  const own = usablePoint(listing.location_lat, listing.location_lng);
+  if (own) return { ...own, approximate: false };
+  const zone = resolveZone(zones, listing.location);
+  const centre = zone ? usablePoint(zone.lat, zone.lng) : null;
+  return centre ? { ...centre, approximate: true } : null;
+}
+
 // Resolve a listing's zone from possibly-messy free-text + optional coords.
 // Priority: exact name_ka → name_ka as substring → any "/"-token of name_ka
 // as substring → nearest zone by coords. Returns null when nothing matches

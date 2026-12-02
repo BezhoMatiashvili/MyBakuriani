@@ -25,7 +25,8 @@ import { HERO_NOISE_BACKGROUND } from "@/lib/utils/heroTexture";
 import { isDiscountActive } from "@/lib/utils/pricing";
 import type { LandingSaleProperty } from "./columns";
 import { useHomeListingMode } from "@/components/layout/HomeListingModeContext";
-import { FALLBACK_ZONES, type Zone } from "@/lib/zones/types";
+import { FALLBACK_ZONES, listingMapPoint, type Zone } from "@/lib/zones/types";
+import { useAllListingPins } from "@/lib/maps/useAllListingPins";
 import { ZoneIcon } from "@/lib/zones/icon";
 import { MobileRail } from "@/components/shared/MobileRail";
 import { SALE_ZONE_PRICES_HIDDEN } from "@/lib/features";
@@ -198,27 +199,38 @@ export default function SaleLandingBody({
     [discountOnly, saleCards],
   );
 
-  const mapProperties = useMemo<MapProperty[]>(
+  // The home's own sale rows' pins: all the map has until it asks for every
+  // sale (below), or if that read fails.
+  const teaserPins = useMemo<MapProperty[]>(
     () =>
-      (saleProperties ?? [])
-        .filter((p) => p.location_lat && p.location_lng)
-        .map((p) => ({
-          id: p.id,
-          title: p.title,
-          // The price columns only: a pin shows no discount.
-          sale: {
-            sale_price: p.sale_price,
-            sale_price_gel: p.sale_price_gel,
-            sale_price_currency: p.sale_price_currency,
+      (saleProperties ?? []).flatMap((p) => {
+        const point = listingMapPoint(zones, p);
+        if (!point) return [];
+        return [
+          {
+            id: p.id,
+            title: p.title,
+            // The price columns only: a pin shows no discount.
+            sale: {
+              sale_price: p.sale_price,
+              sale_price_gel: p.sale_price_gel,
+              sale_price_currency: p.sale_price_currency,
+            },
+            lat: point.lat,
+            lng: point.lng,
+            approximate: point.approximate || undefined,
+            isVip: p.is_vip ?? false,
+            isSuperVip: p.is_super_vip ?? false,
+            photo: Array.isArray(p.photos)
+              ? (p.photos[0] as string)
+              : undefined,
           },
-          lat: Number(p.location_lat),
-          lng: Number(p.location_lng),
-          isVip: p.is_vip ?? false,
-          isSuperVip: p.is_super_vip ?? false,
-          photo: Array.isArray(p.photos) ? (p.photos[0] as string) : undefined,
-        })),
-    [saleProperties],
+        ];
+      }),
+    [saleProperties, zones],
   );
+  // The map shows every sale (C67), read when it is first opened.
+  const mapProperties = useAllListingPins("sale", zones, teaserPins, showMap);
 
   const heroZones = zones.slice(0, 4);
   const extraZones = zones.slice(4);

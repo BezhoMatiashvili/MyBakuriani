@@ -102,7 +102,7 @@ test("fit: every pin lands inside the padded band, clear of the top-right button
   assert.ok(Math.abs(y - (420 / 2 + 28)) < 1e-6, `y=${y}`);
 });
 
-test("invalid coordinates are skipped, size and pin count are capped", () => {
+test("invalid coordinates are skipped and the size is capped; every valid pin that fits is drawn", () => {
   const pins = [
     { lat: Number.NaN, lng: 43.5 },
     { lat: 95, lng: 43.5 },
@@ -113,7 +113,72 @@ test("invalid coordinates are skipped, size and pin count are capped", () => {
   ];
   const url = staticMapUrl({ token: TOKEN, width: 4000, height: 420, pins });
   assert.match(url, /\/1280x420@2x\?/);
-  assert.equal(url.match(/pin-s\+/g).length, 80);
+  // No fixed count: the 80 it once stopped at left most of a 138-listing
+  // catalogue off the picture.
+  assert.equal(url.match(/pin-s\+/g).length, 200);
   assert.doesNotMatch(url, /NaN|,95\)/);
   assert.ok(url.length < 8192);
+});
+
+test("the pins stop at the API's URL cap, never past it, however many there are", () => {
+  const pins = Array.from({ length: 600 }, (_, i) => ({
+    lat: 41.7 + (i % 100) * 0.0001,
+    lng: 43.5 + Math.floor(i / 100) * 0.0001,
+  }));
+  const url = staticMapUrl({ token: TOKEN, width: 343, height: 420, pins });
+  const drawn = url.match(/pin-s\+/g).length;
+  assert.ok(url.length <= 8000, `${url.length} characters`);
+  assert.ok(drawn > 200 && drawn < 600, `${drawn} pins`);
+  // A long token leaves less room, and the cap still holds.
+  const long = staticMapUrl({
+    token: `pk.${"x".repeat(400)}`,
+    width: 343,
+    height: 420,
+    pins,
+  });
+  assert.ok(long.length <= 8000, `${long.length} characters`);
+  assert.ok(long.match(/pin-s\+/g).length < drawn);
+});
+
+test("an approximate pin is grey, and amber when VIP", () => {
+  const url = staticMapUrl({
+    token: TOKEN,
+    width: 343,
+    height: 420,
+    pins: [
+      { ...CENTER },
+      { ...DIDVELI, approximate: true },
+      { lat: 41.75, lng: 43.53, approximate: true, highlight: true },
+    ],
+  });
+  assert.match(url, /pin-s\+2563eb\(43\.5294,41\.7509\)/);
+  assert.match(url, /pin-s\+94a3b8\(43\.4979,41\.7375\)/);
+  assert.match(url, /pin-s\+f59e0b\(43\.53,41\.75\)/);
+});
+
+test("past the URL cap the approximate pins go first; the drawing order is kept", () => {
+  const exact = Array.from({ length: 150 }, (_, i) => ({
+    lat: 41.7 + i * 0.0001,
+    lng: 43.5,
+  }));
+  const approximate = Array.from({ length: 250 }, (_, i) => ({
+    lat: 41.8 + i * 0.0001,
+    lng: 43.6,
+    approximate: true,
+  }));
+  // An approximate pin first: it must stay under the exact pins drawn after it.
+  const url = staticMapUrl({
+    token: TOKEN,
+    width: 343,
+    height: 420,
+    pins: [approximate[0], ...exact, ...approximate.slice(1)],
+  });
+  assert.equal(url.match(/pin-s\+2563eb/g).length, 150, "every exact pin stays");
+  const grey = url.match(/pin-s\+94a3b8/g).length;
+  assert.ok(grey > 0 && grey < 250, `${grey} approximate pins`);
+  assert.ok(
+    url.indexOf("pin-s+94a3b8") < url.indexOf("pin-s+2563eb"),
+    "drawing order as given",
+  );
+  assert.ok(url.length <= 8000);
 });

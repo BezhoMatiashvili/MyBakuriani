@@ -1,6 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { DOT_SIZE, layoutPins } from "../../src/lib/maps/pin-layout.ts";
+import {
+  DOT_SIZE,
+  layoutPins,
+  pinRank,
+} from "../../src/lib/maps/pin-layout.ts";
 
 // Map pins: every listing gets its own marker and no marker covers another
 // (the price pills that stacked on one coordinate hid each other).
@@ -167,4 +171,43 @@ test("frame: too many pins for it still terminates, none overlapping", () => {
 test("frame: no usable size (not laid out yet) behaves like no frame", () => {
   const pins = [pin(0, 0), pin(0, 0)];
   assert.deepEqual(layoutPins(pins, { width: 0, height: 0 }), layoutPins(pins));
+});
+
+test("pinRank: SUPER VIP, VIP, the rest; an approximate pin after the exact ones of its tier", () => {
+  const order = [
+    { isSuperVip: true },
+    { isSuperVip: true, approximate: true },
+    { isVip: true },
+    { isVip: true, approximate: true },
+    {},
+    { approximate: true },
+  ].map(pinRank);
+  assert.deepEqual(order, [0, 1, 2, 3, 4, 5]);
+  // A SUPER VIP outranks VIP whatever else is set, and a flag left out is "no".
+  assert.equal(pinRank({ isSuperVip: true, isVip: true }), 0);
+  assert.equal(pinRank({ isSuperVip: false, isVip: false, approximate: false }), 4);
+});
+
+test("an approximate pin never takes the true point of an exact one on the same coordinate", () => {
+  // A listing with no pin of its own sits at its zone's centre, where an owner's
+  // exact pin can be too. Whatever the input order, the exact one stays put.
+  for (const approxFirst of [true, false]) {
+    const exact = pin(100, 100, pinRank({}));
+    const approx = pin(100, 100, pinRank({ approximate: true }));
+    const pins = approxFirst ? [approx, exact] : [exact, approx];
+    const placed = layoutPins(pins);
+    const exactAt = placed[approxFirst ? 1 : 0];
+    const approxAt = placed[approxFirst ? 0 : 1];
+    assert.deepEqual([exactAt.dx, exactAt.dy, exactAt.dot], [0, 0, false]);
+    assert.ok(approxAt.dx !== 0 || approxAt.dy !== 0, "the approximate pin moved aside");
+    assertNoOverlap(drawn(pins, placed));
+  }
+});
+
+test("a tier still wins: an approximate VIP is placed before an exact ordinary pin", () => {
+  const ordinary = pin(100, 100, pinRank({}));
+  const vipApprox = pin(100, 100, pinRank({ isVip: true, approximate: true }));
+  const placed = layoutPins([ordinary, vipApprox]);
+  assert.deepEqual([placed[1].dx, placed[1].dy], [0, 0]);
+  assert.ok(placed[0].dx !== 0 || placed[0].dy !== 0);
 });

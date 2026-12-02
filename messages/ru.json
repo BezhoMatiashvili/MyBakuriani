@@ -1552,7 +1552,8 @@
     "mapTitle": "Карта Бакуриани",
     "collapse": "Свернуть",
     "mapUnavailable": "Карта временно недоступна",
-    "openInGoogleMaps": "Открыть в Google Maps"
+    "openInGoogleMaps": "Открыть в Google Maps",
+    "approximateLocation": "Примерное местоположение"
   },
   "ZoneLocationLink": {
     "prefix": "Бакуриани, ",

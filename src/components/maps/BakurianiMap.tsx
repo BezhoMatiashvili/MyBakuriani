@@ -36,6 +36,9 @@ export interface MapProperty {
   sale?: SalePriceRow;
   lat: number;
   lng: number;
+  /** lat/lng are the centre of the listing's zone, not an owner's pin (C67):
+   * the pin is drawn dashed and its card says the location is approximate. */
+  approximate?: boolean;
   isVip?: boolean;
   isSuperVip?: boolean;
   photo?: string;
@@ -239,6 +242,7 @@ export default function BakurianiMap({
                 lat: p.lat,
                 lng: p.lng,
                 highlight: p.isSuperVip || p.isVip,
+                approximate: p.approximate,
               }))
             : zones.map((zone) => ({ lat: zone.lat, lng: zone.lng })),
           view:
@@ -302,6 +306,7 @@ export default function BakurianiMap({
       initialZoom={initialZoom}
       hasProperties={hasProperties}
       properties={properties}
+      approximateLabel={t("approximateLocation")}
       zones={zones}
       selectedId={selectedId}
       setSelectedId={setSelectedId}

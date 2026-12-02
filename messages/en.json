@@ -1552,7 +1552,8 @@
     "mapTitle": "Map of Bakuriani",
     "collapse": "Collapse",
     "mapUnavailable": "Map is temporarily unavailable",
-    "openInGoogleMaps": "Open in Google Maps"
+    "openInGoogleMaps": "Open in Google Maps",
+    "approximateLocation": "Approximate location"
   },
   "ZoneLocationLink": {
     "prefix": "Bakuriani, ",
