@@ -4692,8 +4692,9 @@ const describeSetMismatch = (label, left, leftName, right, rightName) => {
 // builds its pins with a bare coordinates filter: all four go through
 // listingMapPoint (own pin, else the zone's centre, marked approximate); (b) the
 // home maps read every listing when opened, from a route that does not filter
-// by mode; (c) an approximate pin is drawn differently and the phone preview's
-// URL is cut by length, not by a count.
+// by mode; (c) the phone preview's URL is cut by length, not by a count; (d)
+// crowded pins merge into count bubbles below CLUSTER_MAX_ZOOM instead of being
+// spread as dots, and an approximate pin looks like an exact one.
 // ---------------------------------------------------------------------------
 {
   const problems = [];
@@ -4724,12 +4725,25 @@ const describeSetMismatch = (label, left, leftName, right, rightName) => {
     problems.push("src/app/api/map-listings/route.ts must select the pin (location_lat, location_lng) and the sale price pair (C54)");
 
   const canvas = read("src/components/maps/MapboxCanvas.tsx");
-  if (!/property\.approximate/.test(canvas) || !/border-dashed/.test(canvas) || !/approximateLabel/.test(canvas)) problems.push("MapboxCanvas.tsx must draw an approximate pin dashed and say so on its card");
+  if (!/property\.approximate/.test(canvas) || !/approximateLabel/.test(canvas)) problems.push("MapboxCanvas.tsx must say on an approximate pin's card that the place is approximate");
+  if (/border-dashed/.test(canvas)) problems.push("MapboxCanvas.tsx draws a dashed pin again: an approximate pin must look like an exact one (C67)");
+  const cluster = read("src/lib/maps/pin-cluster.ts");
+  if (/^\s*import\b|\bfrom\s+["']|\brequire\(/m.test(cluster)) problems.push("src/lib/maps/pin-cluster.ts must stay import-free (scripts/unit loads it bare)");
+  const clusterZoom = Number(/export const CLUSTER_MAX_ZOOM = ([\d.]+)/.exec(cluster)?.[1] ?? 0);
+  if (!clusterZoom || clusterZoom > 15) problems.push(`pin-cluster.ts: CLUSTER_MAX_ZOOM (${clusterZoom || "missing"}) must exist and stay at 15 or below (fitBounds never goes past 15, so a small set must not be left as bubbles)`);
+  if (!/clusterPins\(/.test(canvas) || !/map\.getZoom\(\)\s*<\s*CLUSTER_MAX_ZOOM/.test(canvas)) problems.push("MapboxCanvas.tsx must merge crowded pins with clusterPins below CLUSTER_MAX_ZOOM");
+  if (!/solo:\s*entry\.isVip\s*\|\|\s*ids\[i\]\s*===\s*selected/.test(canvas)) problems.push("MapboxCanvas.tsx: a VIP pin and the selected pin must stay out of a bubble (solo)");
+  if (!/const ceiling = CLUSTER_MAX_ZOOM \+ 1/.test(canvas)) problems.push("MapboxCanvas.tsx: a bubble's tap must zoom to at least CLUSTER_MAX_ZOOM + 1 for listings on one point, or it never splits");
+  if (!/layoutMarkers\(\);\s*\}, \[selectedId, layoutMarkers\]\)/.test(canvas)) problems.push("MapboxCanvas.tsx: the selection effect must lay the markers out again, so the selected pin leaves its bubble");
   if (!/rank:\s*pinRank\(property\)/.test(canvas) || !/approximate\s*\?\s*1\s*:\s*0/.test(read("src/lib/maps/pin-layout.ts"))) problems.push("MapboxCanvas.tsx must rank its pins with pin-layout.ts:pinRank, which puts an approximate pin after the exact ones of its tier");
   const mapComp = read("src/components/maps/BakurianiMap.tsx");
   if (!/approximate:\s*p\.approximate/.test(mapComp) || !/approximateLabel=\{t\("approximateLocation"\)\}/.test(mapComp)) problems.push("BakurianiMap.tsx must pass approximate to the phone preview and the card label to the canvas");
+  if (!/clusterLabel=\{/.test(mapComp) || !/t\("clusterLabel"/.test(mapComp)) problems.push("BakurianiMap.tsx must pass the bubble's accessible name (clusterLabel) to the canvas");
   for (const lang of ["ka", "en", "ru"]) {
-    if (!String(JSON.parse(read(`messages/${lang}.json`)).BakurianiMap?.approximateLocation ?? "").trim()) problems.push(`messages/${lang}.json: BakurianiMap.approximateLocation is missing`);
+    const bakuriani = JSON.parse(read(`messages/${lang}.json`)).BakurianiMap ?? {};
+    for (const key of ["approximateLocation", "clusterLabel"]) {
+      if (!String(bakuriani[key] ?? "").trim()) problems.push(`messages/${lang}.json: BakurianiMap.${key} is missing`);
+    }
   }
   const preview = read("src/lib/maps/staticMapUrl.ts");
   const urlCap = Number(/const MAX_URL_LENGTH = (\d+)/.exec(preview)?.[1] ?? 0);

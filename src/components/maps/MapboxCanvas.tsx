@@ -9,6 +9,11 @@ import mapboxgl from "mapbox-gl";
 import type { Zone } from "@/lib/zones/types";
 import { useMoney, type MoneyFormat } from "@/lib/currency/client";
 import {
+  CLUSTER_MAX_ZOOM,
+  CLUSTER_RANK,
+  clusterPins,
+} from "@/lib/maps/pin-cluster";
+import {
   DOT_SIZE,
   layoutPins,
   pinRank,
@@ -40,42 +45,99 @@ function pinPriceText(
 function pillBaseClasses(): string {
   return "bk-pill cursor-pointer whitespace-nowrap rounded-full px-3 py-2 text-[12px] font-bold leading-none shadow-[0px_2px_8px_rgba(0,0,0,0.12)] transition-all duration-150 hover:scale-110";
 }
-// A dashed outline marks an approximate pin (C67): the centre of the listing's
-// zone, because its owner set no pin. Whole class strings, so Tailwind sees them.
-function pillStateClasses(
-  isSelected: boolean,
-  isVip?: boolean,
-  approximate?: boolean,
-): string {
+// A pin at the centre of the listing's zone (C67: its owner set none) looks like
+// any other; only its hover card says the place is approximate. Whole class
+// strings, so Tailwind sees them.
+function pillStateClasses(isSelected: boolean, isVip?: boolean): string {
   return isSelected
     ? "scale-110 bg-[#1E293B] text-white shadow-[0px_4px_12px_rgba(0,0,0,0.3)]"
     : isVip
-      ? approximate
-        ? "border-2 border-dashed border-[#F59E0B] bg-white text-[#1E293B]"
-        : "border-2 border-[#F59E0B] bg-white text-[#1E293B]"
-      : approximate
-        ? "border border-dashed border-[#64748B] bg-white text-[#1E293B]"
-        : "border border-[#E2E8F0] bg-white text-[#1E293B]";
+      ? "border-2 border-[#F59E0B] bg-white text-[#1E293B]"
+      : "border border-[#E2E8F0] bg-white text-[#1E293B]";
 }
 
 // ── The dot a listing falls back to when no pill-sized spot is free near it
 // (lib/maps/pin-layout.ts). The DOT_SIZE box is the tap target; this is the
-// dot. An approximate pin's dot is a hollow ring, not a filled one. ──
-function dotClasses(
-  isSelected: boolean,
-  isVip?: boolean,
-  approximate?: boolean,
-): string {
+// dot. ──
+function dotClasses(isSelected: boolean, isVip?: boolean): string {
   const look = isSelected
     ? "scale-125 border-white bg-[#2563EB]"
-    : approximate
-      ? isVip
-        ? "border-[#F59E0B] bg-white"
-        : "border-[#64748B] bg-white"
-      : isVip
-        ? "border-white bg-[#F59E0B]"
-        : "border-white bg-[#1E293B]";
+    : isVip
+      ? "border-white bg-[#F59E0B]"
+      : "border-white bg-[#1E293B]";
   return `block size-3.5 rounded-full border-2 shadow-[0px_1px_4px_rgba(0,0,0,0.4)] transition-all duration-150 group-hover:scale-125 ${look}`;
+}
+
+// ── A count bubble: the listings lib/maps/pin-cluster.ts merged because they
+// are too close together at this zoom. The box is the tap target (44px); the
+// disc grows a little with the count. ──
+const CLUSTER_SIZE = 44;
+
+interface ClusterEntry {
+  marker: mapboxgl.Marker;
+  wrapperEl: HTMLDivElement;
+  /** Moved off the true centre by layoutMarkers, like a pin's group. */
+  groupEl: HTMLDivElement;
+  buttonEl: HTMLButtonElement;
+  discEl: HTMLSpanElement;
+  /** [lng, lat] of the listings it stands for: where a tap zooms to. */
+  points: [number, number][];
+}
+
+// A tap zooms until the bubble's listings stand apart. Listings on one point
+// give an empty box and so always go to the ceiling, which is past
+// CLUSTER_MAX_ZOOM, where every listing is its own marker again: a tap always
+// makes progress.
+function zoomIntoCluster(map: mapboxgl.Map, points: [number, number][]) {
+  const bounds = new mapboxgl.LngLatBounds();
+  points.forEach((point) => bounds.extend(point));
+  const ceiling = CLUSTER_MAX_ZOOM + 1;
+  const camera = map.cameraForBounds(bounds, { padding: 70, maxZoom: ceiling });
+  const zoom = Math.min(
+    ceiling,
+    Math.max(camera?.zoom ?? ceiling, map.getZoom() + 1),
+  );
+  map.easeTo({ center: bounds.getCenter(), zoom, duration: 450 });
+}
+
+function createClusterEntry(map: mapboxgl.Map): ClusterEntry {
+  const wrapperEl = document.createElement("div");
+  wrapperEl.className = "bk-price-marker";
+  wrapperEl.style.width = "0px";
+  wrapperEl.style.height = "0px";
+  wrapperEl.style.display = "none";
+
+  const groupEl = document.createElement("div");
+  groupEl.className = "absolute left-0 top-0";
+  groupEl.style.transition = "translate 150ms";
+  wrapperEl.appendChild(groupEl);
+
+  const buttonEl = document.createElement("button");
+  buttonEl.type = "button";
+  buttonEl.className = "bk-pill group flex cursor-pointer items-center justify-center";
+  buttonEl.style.width = `${CLUSTER_SIZE}px`;
+  buttonEl.style.height = `${CLUSTER_SIZE}px`;
+  const discEl = document.createElement("span");
+  discEl.className =
+    "flex items-center justify-center rounded-full border-2 border-white bg-[#2563EB] text-[13px] font-black leading-none text-white shadow-[0px_2px_8px_rgba(0,0,0,0.3)] transition-transform duration-150 group-hover:scale-110";
+  buttonEl.appendChild(discEl);
+  groupEl.appendChild(buttonEl);
+
+  const entry: ClusterEntry = {
+    marker: new mapboxgl.Marker({ element: wrapperEl, anchor: "center" })
+      .setLngLat([0, 0])
+      .addTo(map),
+    wrapperEl,
+    groupEl,
+    buttonEl,
+    discEl,
+    points: [],
+  };
+  buttonEl.addEventListener("click", (e) => {
+    e.stopPropagation();
+    zoomIntoCluster(map, entry.points);
+  });
+  return entry;
 }
 
 // ── Pin glyph (lucide MapPin) for a marker with no price. ──
@@ -165,8 +227,6 @@ interface MarkerEntry {
   dotCircleEl: HTMLSpanElement;
   cardEl: HTMLDivElement;
   isVip?: boolean;
-  /** Drawn at its zone's centre, not at an owner's pin (C67). */
-  approximate?: boolean;
   /** Placement order (pinRank): SUPER VIP, VIP, the rest; approximate pins last in a tier. */
   rank: number;
   /** The pill's size, last measured (an estimate until it first is). */
@@ -188,6 +248,8 @@ export interface MapboxMapViewProps {
   properties?: MapProperty[];
   /** The hover card's line for an approximate pin (BakurianiMap.approximateLocation). */
   approximateLabel: string;
+  /** A bubble's accessible name for the number of listings it stands for. */
+  clusterLabel: (count: number) => string;
   zones: Zone[];
   selectedId: string | null;
   setSelectedId: React.Dispatch<React.SetStateAction<string | null>>;
@@ -214,6 +276,7 @@ export default function MapboxMapView({
   hasProperties,
   properties,
   approximateLabel,
+  clusterLabel,
   zones,
   selectedId,
   setSelectedId,
@@ -228,6 +291,11 @@ export default function MapboxMapView({
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<mapboxgl.Map | null>(null);
   const markersRef = useRef<Map<string, MarkerEntry>>(new Map());
+  // The count bubbles, made as layoutMarkers needs them and reused: one per
+  // group of merged pins at this zoom, the rest hidden.
+  const clusterMarkersRef = useRef<ClusterEntry[]>([]);
+  const clusterLabelRef = useRef(clusterLabel);
+  clusterLabelRef.current = clusterLabel;
   const zoneMarkersRef = useRef<mapboxgl.Marker[]>([]);
   const routeMarkerRef = useRef<mapboxgl.Marker | null>(null);
   const selectedIdRef = useRef<string | null>(selectedId);
@@ -246,37 +314,112 @@ export default function MapboxMapView({
   const moneyRef = useRef(money);
   moneyRef.current = money;
 
-  // Spreads the markers so none hides another, and none is cut off by the map's
-  // edge (lib/maps/pin-layout.ts). The spacing depends on the zoom and the edges
-  // on the pan, so it runs after the markers are rebuilt or re-texted, while the
-  // zoom changes and when a move or resize ends - not on every frame of a drag.
+  // Decides what is drawn where. Below CLUSTER_MAX_ZOOM pins too close together
+  // become one count bubble each (lib/maps/pin-cluster.ts; VIP pins and the
+  // selected one never join one); every other pin is spread so none hides
+  // another, and none is cut off by the map's edge (lib/maps/pin-layout.ts),
+  // the bubbles taking part like pills. The result depends on the zoom and the
+  // edges on the pan, so it runs after the markers are rebuilt or re-texted,
+  // when the selection changes, while the zoom changes and when a move or
+  // resize ends - not on every frame of a drag.
   const layoutMarkers = useCallback(() => {
     const map = mapRef.current;
     if (!map) return;
+    const ids = [...markersRef.current.keys()];
     const entries = [...markersRef.current.values()];
-    const boxes: PinBox[] = entries.map((entry) => {
-      // A pill shown as a dot is display:none (0 wide): keep its last size.
+    const projected = entries.map((entry) => {
+      // A pill shown as a dot (or a pin inside a bubble) is display:none (0
+      // wide): keep its last size.
       if (entry.pillEl.offsetWidth > 0) {
         entry.w = entry.pillEl.offsetWidth;
         entry.h = entry.pillEl.offsetHeight;
       }
-      const point = map.project(entry.marker.getLngLat());
-      return {
-        x: point.x,
-        y: point.y,
-        w: entry.w,
-        h: entry.h,
-        rank: entry.rank,
-      };
+      return map.project(entry.marker.getLngLat());
     });
+
+    const selected = selectedIdRef.current;
+    const groups =
+      map.getZoom() < CLUSTER_MAX_ZOOM
+        ? clusterPins(
+            entries.map((entry, i) => ({
+              x: projected[i].x,
+              y: projected[i].y,
+              rank: entry.rank,
+              solo: entry.isVip || ids[i] === selected,
+            })),
+          )
+        : entries.map((_, i) => [i]);
+    const singles = groups.filter((group) => group.length === 1).map((g) => g[0]);
+    const bubbles = groups.filter((group) => group.length > 1);
+    // A bubble stands at the middle of its listings' true points.
+    const centres = bubbles.map((group) => {
+      const points = group.map((i) => entries[i].marker.getLngLat());
+      return new mapboxgl.LngLat(
+        points.reduce((sum, p) => sum + p.lng, 0) / points.length,
+        points.reduce((sum, p) => sum + p.lat, 0) / points.length,
+      );
+    });
+
+    const boxes: PinBox[] = [
+      ...singles.map((i) => ({
+        x: projected[i].x,
+        y: projected[i].y,
+        w: entries[i].w,
+        h: entries[i].h,
+        rank: entries[i].rank,
+      })),
+      ...centres.map((centre) => {
+        const point = map.project(centre);
+        return {
+          x: point.x,
+          y: point.y,
+          w: CLUSTER_SIZE,
+          h: CLUSTER_SIZE,
+          rank: CLUSTER_RANK,
+        };
+      }),
+    ];
     const { clientWidth: width, clientHeight: height } = map.getContainer();
-    layoutPins(boxes, { width, height }).forEach(({ dx, dy, dot }, i) => {
-      const { groupEl, pillEl, dotEl, cardEl } = entries[i];
+    const placed = layoutPins(boxes, { width, height });
+
+    const merged = new Set(bubbles.flat());
+    entries.forEach(({ wrapperEl }, i) => {
+      wrapperEl.style.display = merged.has(i) ? "none" : "";
+    });
+    singles.forEach((entryIndex, k) => {
+      const { dx, dy, dot } = placed[k];
+      const { groupEl, pillEl, dotEl, cardEl } = entries[entryIndex];
       groupEl.style.translate = dx || dy ? `${dx}px ${dy}px` : "";
       pillEl.style.display = dot ? "none" : "flex";
       dotEl.style.display = dot ? "flex" : "none";
       cardEl.style.bottom = dot ? `${DOT_SIZE / 2 + 6}px` : "22px";
     });
+
+    const pool = clusterMarkersRef.current;
+    bubbles.forEach((group, k) => {
+      const bubble = (pool[k] ??= createClusterEntry(map));
+      // Placed like a pill, whatever pin-layout says: it only returns a dot
+      // for a box that found no free spot, and a bubble is never left off.
+      const { dx, dy } = placed[singles.length + k];
+      bubble.points = group.map((i) => {
+        const { lng, lat } = entries[i].marker.getLngLat();
+        return [lng, lat];
+      });
+      bubble.marker.setLngLat(centres[k]);
+      bubble.groupEl.style.translate = dx || dy ? `${dx}px ${dy}px` : "";
+      const size = group.length < 10 ? 34 : group.length < 100 ? 38 : 42;
+      bubble.discEl.style.width = `${size}px`;
+      bubble.discEl.style.height = `${size}px`;
+      bubble.discEl.textContent = String(group.length);
+      bubble.buttonEl.setAttribute(
+        "aria-label",
+        clusterLabelRef.current(group.length),
+      );
+      bubble.wrapperEl.style.display = "";
+    });
+    for (let k = bubbles.length; k < pool.length; k++) {
+      pool[k].wrapperEl.style.display = "none";
+    }
   }, []);
 
   // Create the map once per mount; remove it (and every marker) on unmount
@@ -358,6 +501,8 @@ export default function MapboxMapView({
 
     markers.forEach(({ marker }) => marker.remove());
     markers.clear();
+    clusterMarkersRef.current.forEach(({ marker }) => marker.remove());
+    clusterMarkersRef.current = [];
     zoneMarkers.forEach((marker) => marker.remove());
     zoneMarkersRef.current = [];
 
@@ -381,7 +526,7 @@ export default function MapboxMapView({
         wrapper.appendChild(group);
 
         const pill = document.createElement("div");
-        pill.className = `${pillBaseClasses()} ${pillStateClasses(isSelected, isVip, property.approximate)}`;
+        pill.className = `${pillBaseClasses()} ${pillStateClasses(isSelected, isVip)}`;
         pill.style.minHeight = "32px";
         pill.style.minWidth = priceText != null ? "48px" : "32px";
         pill.style.display = "flex";
@@ -402,7 +547,7 @@ export default function MapboxMapView({
         dot.style.alignItems = "center";
         dot.style.justifyContent = "center";
         const dotCircle = document.createElement("span");
-        dotCircle.className = dotClasses(isSelected, isVip, property.approximate);
+        dotCircle.className = dotClasses(isSelected, isVip);
         dot.appendChild(dotCircle);
         group.appendChild(dot);
 
@@ -454,7 +599,6 @@ export default function MapboxMapView({
           dotCircleEl: dotCircle,
           cardEl: card,
           isVip,
-          approximate: property.approximate,
           rank: pinRank(property),
           // Until layoutMarkers measures it (a container that is not laid out
           // yet measures 0): px-3 + border around ~7.5px per character.
@@ -512,6 +656,8 @@ export default function MapboxMapView({
     return () => {
       markers.forEach(({ marker }) => marker.remove());
       markers.clear();
+      clusterMarkersRef.current.forEach(({ marker }) => marker.remove());
+      clusterMarkersRef.current = [];
       zoneMarkers.forEach((marker) => marker.remove());
       zoneMarkersRef.current = [];
     };
@@ -544,10 +690,10 @@ export default function MapboxMapView({
   useEffect(() => {
     selectedIdRef.current = selectedId;
     markersRef.current.forEach(
-      ({ pillEl, dotCircleEl, wrapperEl, cardEl, isVip, approximate }, id) => {
+      ({ pillEl, dotCircleEl, wrapperEl, cardEl, isVip }, id) => {
         const isSelected = id === selectedId;
-        pillEl.className = `${pillBaseClasses()} ${pillStateClasses(isSelected, isVip, approximate)}`;
-        dotCircleEl.className = dotClasses(isSelected, isVip, approximate);
+        pillEl.className = `${pillBaseClasses()} ${pillStateClasses(isSelected, isVip)}`;
+        dotCircleEl.className = dotClasses(isSelected, isVip);
         // A pin whose hover card is open stays on top (see its mouseenter).
         wrapperEl.style.zIndex = isSelected
           ? "1000"
@@ -560,7 +706,10 @@ export default function MapboxMapView({
         }
       },
     );
-  }, [selectedId]);
+    // The selected pin never sits inside a bubble: lay out again, so it steps
+    // out of one (and the pin just deselected may merge back).
+    layoutMarkers();
+  }, [selectedId, layoutMarkers]);
 
   // Fit all property pins into view so none are cut off (skipped when an
   // explicit `center` prop pins the view to a single location).

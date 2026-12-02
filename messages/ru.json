@@ -1553,7 +1553,8 @@
     "collapse": "Свернуть",
     "mapUnavailable": "Карта временно недоступна",
     "openInGoogleMaps": "Открыть в Google Maps",
-    "approximateLocation": "Примерное местоположение"
+    "approximateLocation": "Примерное местоположение",
+    "clusterLabel": "{count, plural, one {# объявление} few {# объявления} many {# объявлений} other {# объявления}}, нажмите, чтобы приблизить"
   },
   "ZoneLocationLink": {
     "prefix": "Бакуриани, ",

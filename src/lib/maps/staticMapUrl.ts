@@ -12,7 +12,8 @@ export interface StaticMapPin {
   lng: number;
   /** VIP / SUPER VIP — amber pin, matching the interactive map's VIP border. */
   highlight?: boolean;
-  /** The centre of the listing's zone, not its own pin (C67): a grey pin. */
+  /** The centre of the listing's zone, not its own pin (C67): drawn like any
+   * other pin, but the first to go when the URL is full. */
   approximate?: boolean;
 }
 
@@ -116,7 +117,7 @@ export function fitStaticMapView(
 const coord = (value: number) => Number(value.toFixed(5));
 
 const pinOverlay = (pin: StaticMapPin) =>
-  `pin-s+${pin.highlight ? "f59e0b" : pin.approximate ? "94a3b8" : "2563eb"}(${coord(pin.lng)},${coord(pin.lat)})`;
+  `pin-s+${pin.highlight ? "f59e0b" : "2563eb"}(${coord(pin.lng)},${coord(pin.lat)})`;
 
 export function staticMapUrl({
   token,

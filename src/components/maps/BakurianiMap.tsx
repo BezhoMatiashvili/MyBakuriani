@@ -37,7 +37,8 @@ export interface MapProperty {
   lat: number;
   lng: number;
   /** lat/lng are the centre of the listing's zone, not an owner's pin (C67):
-   * the pin is drawn dashed and its card says the location is approximate. */
+   * the pin looks like any other, its card says the location is approximate,
+   * and it ranks after the exact pins of its tier. */
   approximate?: boolean;
   isVip?: boolean;
   isSuperVip?: boolean;
@@ -307,6 +308,7 @@ export default function BakurianiMap({
       hasProperties={hasProperties}
       properties={properties}
       approximateLabel={t("approximateLocation")}
+      clusterLabel={(count) => t("clusterLabel", { count })}
       zones={zones}
       selectedId={selectedId}
       setSelectedId={setSelectedId}

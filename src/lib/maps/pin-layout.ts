@@ -4,8 +4,10 @@
 //
 // Why this exists: a price pill is ~70x32px, and listings in one building share
 // coordinates (or sit a few metres apart), so zooming can never separate them.
-// Every listing therefore ends up as its own marker with no overlaps, by two
-// tiers:
+// From pin-cluster.ts's CLUSTER_MAX_ZOOM up every listing therefore ends up as
+// its own marker with no overlaps, by two tiers (below it, pins too close
+// together were first merged into count bubbles, which are laid out here like
+// pills; a dot spread over map the listing is not on would say nothing true):
 //   1. a price pill, at its true point or the nearest free spot within
 //      PILL_REACH pill-heights of it;
 //   2. else a small dot (DOT_SIZE), placed at the nearest free spot, however far.

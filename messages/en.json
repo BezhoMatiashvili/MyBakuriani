@@ -1553,7 +1553,8 @@
     "collapse": "Collapse",
     "mapUnavailable": "Map is temporarily unavailable",
     "openInGoogleMaps": "Open in Google Maps",
-    "approximateLocation": "Approximate location"
+    "approximateLocation": "Approximate location",
+    "clusterLabel": "{count, plural, one {# listing} other {# listings}}, zoom in"
   },
   "ZoneLocationLink": {
     "prefix": "Bakuriani, ",

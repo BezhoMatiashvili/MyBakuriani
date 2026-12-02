@@ -1553,7 +1553,8 @@
     "collapse": "შეკუმშვა",
     "mapUnavailable": "რუკა დროებით მიუწვდომელია",
     "openInGoogleMaps": "Google Maps-ში გახსნა",
-    "approximateLocation": "დაახლოებითი მდებარეობა"
+    "approximateLocation": "დაახლოებითი მდებარეობა",
+    "clusterLabel": "{count} განცხადება, გასადიდებლად დააჭირეთ"
   },
   "ZoneLocationLink": {
     "prefix": "ბაკურიანი, ",

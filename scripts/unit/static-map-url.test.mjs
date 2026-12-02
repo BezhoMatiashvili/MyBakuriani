@@ -140,7 +140,7 @@ test("the pins stop at the API's URL cap, never past it, however many there are"
   assert.ok(long.match(/pin-s\+/g).length < drawn);
 });
 
-test("an approximate pin is grey, and amber when VIP", () => {
+test("an approximate pin is drawn like an exact one, amber when VIP", () => {
   const url = staticMapUrl({
     token: TOKEN,
     width: 343,
@@ -152,8 +152,9 @@ test("an approximate pin is grey, and amber when VIP", () => {
     ],
   });
   assert.match(url, /pin-s\+2563eb\(43\.5294,41\.7509\)/);
-  assert.match(url, /pin-s\+94a3b8\(43\.4979,41\.7375\)/);
+  assert.match(url, /pin-s\+2563eb\(43\.4979,41\.7375\)/);
   assert.match(url, /pin-s\+f59e0b\(43\.53,41\.75\)/);
+  assert.doesNotMatch(url, /94a3b8/, "no separate colour for an approximate pin");
 });
 
 test("past the URL cap the approximate pins go first; the drawing order is kept", () => {
@@ -173,11 +174,12 @@ test("past the URL cap the approximate pins go first; the drawing order is kept"
     height: 420,
     pins: [approximate[0], ...exact, ...approximate.slice(1)],
   });
-  assert.equal(url.match(/pin-s\+2563eb/g).length, 150, "every exact pin stays");
-  const grey = url.match(/pin-s\+94a3b8/g).length;
-  assert.ok(grey > 0 && grey < 250, `${grey} approximate pins`);
+  // The exact pins are at lng 43.5, the approximate ones at 43.6.
+  assert.equal(url.match(/\(43\.5,/g).length, 150, "every exact pin stays");
+  const kept = url.match(/\(43\.6,/g).length;
+  assert.ok(kept > 0 && kept < 250, `${kept} approximate pins`);
   assert.ok(
-    url.indexOf("pin-s+94a3b8") < url.indexOf("pin-s+2563eb"),
+    url.indexOf("(43.6,") < url.indexOf("(43.5,"),
     "drawing order as given",
   );
   assert.ok(url.length <= 8000);
