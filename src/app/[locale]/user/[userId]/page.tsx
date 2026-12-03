@@ -93,7 +93,7 @@ export default async function UploaderListingsPage({ params }: Props) {
     <section className="mx-auto w-full max-w-7xl px-4 pb-16 pt-8 lg:pt-12">
       <header className="mb-8 flex items-center gap-4">
         <div className="relative size-16 shrink-0">
-          <div className="size-full overflow-hidden rounded-full border border-[#E2E8F0] bg-[#F8FAFC]">
+          <div className="relative size-full overflow-hidden rounded-full border border-[#E2E8F0] bg-[#F8FAFC]">
             {avatar ? (
               <Image
                 src={avatar}
