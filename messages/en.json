@@ -4408,6 +4408,7 @@
     "redirecting": "Redirecting...",
     "close": "Close",
     "clearSearch": "Clear search",
+    "ownerListingsLink": "All listings by this user",
     "perNight": "/night",
     "perNightSpaced": " / night",
     "viewsMeta": "{meta} • {views, plural, one {# view} other {# views}} • {location}",
@@ -4941,7 +4942,9 @@
     "newOff": "New",
     "pause": "Pause",
     "activate": "Activate",
-    "moveToDraft": "Move to draft"
+    "moveToDraft": "Move to draft",
+    "ownerFilter": "{name} — all listings ({count})",
+    "ownerFilterClear": "Show all listings"
   },
   "AdminSmsApprovals": {
     "title": "SMS approval",

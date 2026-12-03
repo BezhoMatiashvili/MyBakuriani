@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { X } from "lucide-react";
 import DataTable, { type Column } from "@/components/admin/finance/DataTable";
+import OwnerLink from "@/components/admin/OwnerLink";
 import {
   Button,
   EmptyState,
@@ -250,7 +251,9 @@ export default function ListingsTab() {
       render: (row) => (
         <div className="space-y-0.5">
           <p className="font-semibold text-[#0F172A]">
-            {row.owner_name || t("common.noName")}
+            <OwnerLink ownerId={row.owner_id}>
+              {row.owner_name || t("common.noName")}
+            </OwnerLink>
           </p>
           <p className="text-[12px] text-[#64748B]">
             {row.owner_phone

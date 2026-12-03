@@ -4408,6 +4408,7 @@
     "redirecting": "Перенаправление...",
     "close": "Закрыть",
     "clearSearch": "Очистить поиск",
+    "ownerListingsLink": "Все объявления этого пользователя",
     "perNight": "/ночь",
     "perNightSpaced": " / ночь",
     "viewsMeta": "{meta} • {views, plural, one {# просмотр} few {# просмотра} many {# просмотров} other {# просмотра}} • {location}",
@@ -4941,7 +4942,9 @@
     "newOff": "Новое",
     "pause": "Приостановить",
     "activate": "Активировать",
-    "moveToDraft": "В черновик"
+    "moveToDraft": "В черновик",
+    "ownerFilter": "{name} — все объявления ({count})",
+    "ownerFilterClear": "Показать все объявления"
   },
   "AdminSmsApprovals": {
     "title": "Одобрение SMS",

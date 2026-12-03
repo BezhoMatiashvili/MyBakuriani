@@ -22,6 +22,7 @@ import { toast } from "sonner";
 import { Skeleton } from "@/components/ui/skeleton";
 import PhotoUploader from "@/components/forms/PhotoUploader";
 import PhotoStrip from "@/components/admin/PhotoStrip";
+import OwnerLink from "@/components/admin/OwnerLink";
 import SharedDateField from "@/components/shared/DateField";
 import { SkierLoader } from "@/components/shared/SkierLoader";
 import {
@@ -433,7 +434,7 @@ export function OwnerCard({ owner }: { owner: AuditPayload["owner"] }) {
       </div>
       <dl className="space-y-3 text-sm">
         <RowLine icon={<UserIcon className="h-4 w-4" />} label={tDash("name")}>
-          {owner.display_name ?? "—"}
+          <OwnerLink ownerId={owner.id}>{owner.display_name ?? "—"}</OwnerLink>
         </RowLine>
         <RowLine icon={<Phone className="h-4 w-4" />} label={tDash("phone")}>
           {formatPhone(owner.phone)}

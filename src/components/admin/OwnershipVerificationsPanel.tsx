@@ -25,6 +25,7 @@ import {
 import { toast } from "sonner";
 import { Skeleton } from "@/components/ui/skeleton";
 import { AdminSearchInput } from "@/components/admin/AdminSearchInput";
+import OwnerLink from "@/components/admin/OwnerLink";
 import Modal from "@/components/shared/Modal";
 import { formatPhone } from "@/lib/utils/format";
 import {
@@ -454,8 +455,10 @@ export default function OwnershipVerificationsPanel({
               <div className="min-w-0 flex-1 space-y-2">
                 <ListingHeading item={item} showStatus={filter === "decided"} />
                 <p className="break-words text-[13px] font-medium text-[#64748B]">
-                  {item.owner?.displayName || "—"} ·{" "}
-                  {formatPhone(item.owner?.phone)}
+                  <OwnerLink ownerId={item.owner?.id}>
+                    {item.owner?.displayName || "—"}
+                  </OwnerLink>{" "}
+                  · {formatPhone(item.owner?.phone)}
                 </p>
                 <p className="text-[12px] font-medium text-[#94A3B8]">
                   {item.status === "approved" ? "დადასტურდა" : "განხილულია"}:{" "}
@@ -597,7 +600,7 @@ function OwnerSummary({ owner }: { owner: AdminOwnershipItem["owner"] }) {
       </span>
       <div className="min-w-0">
         <p className="break-words text-[15px] font-black leading-[22px] text-[#0F172A]">
-          {owner?.displayName || "—"}
+          <OwnerLink ownerId={owner?.id}>{owner?.displayName || "—"}</OwnerLink>
         </p>
         <p className="text-[13px] font-medium text-[#64748B]">
           {formatPhone(owner?.phone)}

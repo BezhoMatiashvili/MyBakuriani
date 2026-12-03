@@ -1,6 +1,14 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { AnimatePresence, motion } from "framer-motion";
 import {
@@ -18,6 +26,7 @@ import {
 import { toast } from "sonner";
 import { Skeleton } from "@/components/ui/skeleton";
 import ListingAuditPanel from "@/components/admin/ListingAuditPanel";
+import OwnerLink from "@/components/admin/OwnerLink";
 import DeleteListingDialog, {
   DeleteListingButton,
   type DeleteTarget,
@@ -30,6 +39,8 @@ import type { Tables } from "@/lib/types/database";
 import ListingNumber from "@/components/shared/ListingNumber";
 import {
   CATEGORY_VALUES,
+  OWNER_PARAM,
+  filterByOwner,
   inCategory,
   searchListings,
   type ListingCategory,
@@ -64,7 +75,7 @@ const STATUS_BADGES: Record<string, string> = {
   draft: "border-[#E2E8F0] bg-[#F1F5F9] text-[#64748B]",
 };
 
-export default function ListingsPage() {
+function ListingsPageContent() {
   const t = useTranslations("AdminListings");
   const tShared = useTranslations("AdminShared");
   const tDash = useTranslations("DashboardShared");
@@ -91,6 +102,18 @@ export default function ListingsPage() {
   // Supabase 522s make requireAdmin briefly return 401) shouldn't strand the
   // admin on an error screen.
   const retriedRef = useRef(false);
+  // `?owner=<profile id>`: one account's listings. Read on every render: the
+  // owner links on this page itself change it without leaving the page.
+  const ownerId = useSearchParams().get(OWNER_PARAM);
+  const [shownOwner, setShownOwner] = useState(ownerId);
+  if (shownOwner !== ownerId) {
+    // A new owner starts from all categories and no search, as a new search
+    // does (changeSearch): a leftover filter would hide part of their listings.
+    setShownOwner(ownerId);
+    setCategory("all");
+    setSearch("");
+    setExpandedId(null);
+  }
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -211,12 +234,15 @@ export default function ListingsPage() {
   const currentCategory =
     CATEGORY_OPTIONS.find((o) => o.value === category) ?? CATEGORY_OPTIONS[0];
 
-  // The category narrows what the search found: an ID or a phone is looked up
-  // among all listings first.
+  // The owner narrows first, then the search, then the category: the category
+  // narrows what the search found, and an ID or a phone is looked up among the
+  // listings left after the owner.
+  const ownerRows = useMemo(() => filterByOwner(rows, ownerId), [rows, ownerId]);
+  const ownerName = ownerRows[0]?.owner?.display_name;
   const filteredRows = useMemo(
     () =>
-      searchListings(rows, search).filter((r) => inCategory(r, category)),
-    [rows, search, category],
+      searchListings(ownerRows, search).filter((r) => inCategory(r, category)),
+    [ownerRows, search, category],
   );
   const ownerCount = new Set(filteredRows.map((r) => r.owner_id)).size;
 
@@ -296,6 +322,22 @@ export default function ListingsPage() {
             )}
           </div>
         </div>
+
+        {ownerId && !loading && !loadError ? (
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#BFDBFE] bg-[#EFF6FF] px-5 py-3">
+            <p className="text-[13px] font-bold text-[#1E3A8A]">
+              {ownerName
+                ? t("ownerFilter", { name: ownerName, count: ownerRows.length })
+                : tShared("ownerListingsLink")}
+            </p>
+            <Link
+              href="/dashboard/admin/listings"
+              className="inline-flex min-h-[44px] items-center text-[13px] font-bold text-[#2563EB] underline-offset-2 hover:underline"
+            >
+              {t("ownerFilterClear")}
+            </Link>
+          </div>
+        ) : null}
 
         <AdminSearchInput
           value={search}
@@ -407,7 +449,9 @@ export default function ListingsPage() {
                       </p>
                     </div>
                     <p className="text-sm font-semibold text-[#334155]">
-                      {row.owner?.display_name ?? "—"}
+                      <OwnerLink ownerId={row.owner_id}>
+                        {row.owner?.display_name ?? "—"}
+                      </OwnerLink>
                     </p>
                     <p className="text-sm font-bold text-[#0F172A]">{price}</p>
                     <span
@@ -548,5 +592,13 @@ export default function ListingsPage() {
         }}
       />
     </div>
+  );
+}
+
+export default function ListingsPage() {
+  return (
+    <Suspense>
+      <ListingsPageContent />
+    </Suspense>
   );
 }

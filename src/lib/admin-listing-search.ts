@@ -46,6 +46,24 @@ export function inCategory(
   );
 }
 
+/** Query key of the Listings page's owner filter (`?owner=<profile id>`). */
+export const OWNER_PARAM = "owner";
+
+/** The Listings page narrowed to everything one account uploaded. */
+export function ownerListingsPath(ownerId: string): string {
+  return `/dashboard/admin/listings?${OWNER_PARAM}=${encodeURIComponent(ownerId)}`;
+}
+
+/** Only the rows one account uploaded; no owner (null or empty) keeps every row. */
+export function filterByOwner<T extends { owner_id: string }>(
+  rows: T[],
+  ownerId: string | null,
+): T[] {
+  if (!ownerId) return rows;
+  const owner = ownerId.toLowerCase();
+  return rows.filter((r) => r.owner_id.toLowerCase() === owner);
+}
+
 export type SearchableListing = {
   id: string;
   owner_id: string;

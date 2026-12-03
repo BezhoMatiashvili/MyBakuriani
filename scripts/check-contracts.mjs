@@ -4417,6 +4417,21 @@ const describeSetMismatch = (label, left, leftName, right, rightName) => {
       problems.push(`migration: ${t}_listing_number_guard missing`);
   if (!/pr\.listing_number\n\s+FROM \(\(properties pr/.test(mig) || !/s\.listing_number\n\s+FROM \(services s/.test(mig))
     problems.push("migration: listing_number must be the last column of public_properties and public_services");
+  // (f) The owner's name on admin screens links to the Listings page narrowed to them.
+  const ownerLink = "src/components/admin/OwnerLink.tsx";
+  const listingsPage = "src/app/[locale]/dashboard/admin/listings/page.tsx";
+  if (!/\bownerListingsPath\(/.test(read(ownerLink)) || !/onClick=\{[^}]*stopPropagation/.test(read(ownerLink)) || !/onKeyDown=\{[^}]*stopPropagation/.test(read(ownerLink)))
+    problems.push(`${ownerLink}: must link through ownerListingsPath and stop both click and key press`);
+  if (!/\bOWNER_PARAM\b/.test(read(listingsPage)) || !/\bfilterByOwner\(/.test(read(listingsPage)))
+    problems.push(`${listingsPage}: must read OWNER_PARAM and narrow with filterByOwner`);
+  for (const site of [
+    listingsPage,
+    "src/components/admin/ListingAuditPanel.tsx",
+    "src/app/[locale]/dashboard/admin/verifications/page.tsx",
+    "src/components/admin/OwnershipVerificationsPanel.tsx",
+    "src/components/admin/statuses/ListingsTab.tsx",
+  ])
+    if (!/<OwnerLink\b/.test(read(site))) problems.push(`${site}: an owner's name must be an <OwnerLink>`);
   if (problems.length) problems.forEach((p) => fail(`C61: ${p}`));
   else ok("C61: listing numbers come from one guarded sequence, show via Shared.listingId on all 8 detail pages, and an exact ID in /search or /sales/all opens the listing through the public views");
 }

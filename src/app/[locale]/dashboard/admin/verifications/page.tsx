@@ -23,6 +23,7 @@ import { ErrorState } from "@/components/admin/finance/ui";
 import { useDayFormat } from "@/components/admin/statuses/shared";
 import type { PendingListing } from "@/app/api/admin/listings/pending/route";
 import ListingAuditPanel from "@/components/admin/ListingAuditPanel";
+import OwnerLink from "@/components/admin/OwnerLink";
 import OwnershipVerificationsPanel from "@/components/admin/OwnershipVerificationsPanel";
 import { AdminSearchInput } from "@/components/admin/AdminSearchInput";
 import ContentChangeDiff from "@/components/admin/ContentChangeDiff";
@@ -504,7 +505,9 @@ export default function VerificationsPage() {
                     </div>
                     <div className="min-w-0">
                       <p className="truncate text-[16px] font-black leading-6 text-[#0F172A]">
-                        {item.owner?.display_name ?? "—"}
+                        <OwnerLink ownerId={item.owner?.id}>
+                          {item.owner?.display_name ?? "—"}
+                        </OwnerLink>
                       </p>
                       <p className="truncate text-sm font-medium text-[#94A3B8]">
                         {item.owner?.phone
@@ -830,16 +833,26 @@ function ContentChangeRequestsPanel({
             className="border-b border-[#F1F5F9] last:border-0"
           >
             <div className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between">
-              <button
-                type="button"
-                className="min-w-0 text-left"
+              {/* A div, not a button: the requester's name inside is a link. */}
+              <div
+                role="button"
+                tabIndex={0}
+                className="min-w-0 cursor-pointer text-left"
                 onClick={() =>
                   setExpanded(expanded === item.id ? null : item.id)
                 }
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    setExpanded(expanded === item.id ? null : item.id);
+                  }
+                }}
                 aria-expanded={expanded === item.id}
               >
                 <p className="font-black text-[#0F172A]">
-                  {item.requester?.display_name ?? "—"}{" "}
+                  <OwnerLink ownerId={item.requester_id}>
+                    {item.requester?.display_name ?? "—"}
+                  </OwnerLink>{" "}
                   <span className="ml-2 rounded bg-[#EFF6FF] px-2 py-1 text-xs text-[#1D4ED8]">
                     {item.request_kind === "food_discount"
                       ? "რესტორნის ფასდაკლება"
@@ -862,7 +875,7 @@ function ContentChangeRequestsPanel({
                     ბალანსი არასაკმარისია — მოთხოვნა pending რჩება
                   </p>
                 )}
-              </button>
+              </div>
               <div className="flex gap-2">
                 <button
                   type="button"

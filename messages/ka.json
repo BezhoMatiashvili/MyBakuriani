@@ -4408,6 +4408,7 @@
     "redirecting": "გადახვევა...",
     "close": "დახურვა",
     "clearSearch": "ძიების გასუფთავება",
+    "ownerListingsLink": "ამ მომხმარებლის ყველა განცხადება",
     "perNight": "/ღამე",
     "perNightSpaced": " / ღამე",
     "viewsMeta": "{meta} • {views} ნახვა • {location}",
@@ -4941,7 +4942,9 @@
     "newOff": "ახალი",
     "pause": "გაჩერება",
     "activate": "აქტივაცია",
-    "moveToDraft": "Draft-ში გადატანა"
+    "moveToDraft": "Draft-ში გადატანა",
+    "ownerFilter": "{name} — ყველა განცხადება ({count})",
+    "ownerFilterClear": "ყველა განცხადების ნახვა"
   },
   "AdminSmsApprovals": {
     "title": "SMS დადასტურება",

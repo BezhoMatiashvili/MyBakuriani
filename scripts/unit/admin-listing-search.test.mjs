@@ -14,9 +14,14 @@ register(
         " throw error; } }",
     ),
 );
-const { CATEGORY_VALUES, inCategory, searchListings } = await import(
-  "../../src/lib/admin-listing-search.ts"
-);
+const {
+  CATEGORY_VALUES,
+  OWNER_PARAM,
+  filterByOwner,
+  inCategory,
+  ownerListingsPath,
+  searchListings,
+} = await import("../../src/lib/admin-listing-search.ts");
 
 const nino = { display_name: "Nino", phone: "995599123456" };
 const otherNino = { display_name: "Nino", phone: "+995577000111" };
@@ -113,6 +118,47 @@ test("a title still filters single rows", () => {
 
 test("an empty query keeps every row", () => {
   assert.equal(searchListings(rows, "  ").length, rows.length);
+});
+
+test("an owner filter keeps only that account's listings, of every kind", () => {
+  const owned = (owner) => filterByOwner(rows, owner).map((r) => r.listing_number);
+  assert.deepEqual(owned("a"), NINO);
+  assert.deepEqual(owned("c"), [10000014]);
+  assert.deepEqual(owned("nobody"), []);
+});
+
+test("no owner keeps every row, and an id's case does not matter", () => {
+  assert.equal(filterByOwner(rows, null), rows);
+  assert.equal(filterByOwner(rows, ""), rows);
+  const upper = [{ owner_id: "5F0A-AB", n: 1 }, { owner_id: "other", n: 2 }];
+  assert.deepEqual(filterByOwner(upper, "5f0a-ab").map((r) => r.n), [1]);
+});
+
+test("the owner link names the Listings page and its query key", () => {
+  assert.equal(OWNER_PARAM, "owner");
+  assert.equal(
+    ownerListingsPath("0b1f-22"),
+    "/dashboard/admin/listings?owner=0b1f-22",
+  );
+  assert.equal(
+    ownerListingsPath("a&b=c"),
+    "/dashboard/admin/listings?owner=a%26b%3Dc",
+  );
+});
+
+test("the owner filter narrows before the search and the category", () => {
+  const inOwner = filterByOwner(rows, "a");
+  // A name shared by accounts a and b finds only a's listings once a is picked.
+  assert.deepEqual(
+    searchListings(inOwner, "nino").map((r) => r.listing_number),
+    NINO,
+  );
+  // A listing ID of another owner is not in this owner's list.
+  assert.deepEqual(searchListings(inOwner, "10000014"), []);
+  assert.deepEqual(
+    inOwner.filter((r) => inCategory(r, "food")).map((r) => r.listing_number),
+    [10000012],
+  );
 });
 
 test("every dropdown value shows its own listings", () => {
