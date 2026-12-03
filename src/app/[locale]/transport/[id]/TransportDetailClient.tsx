@@ -30,6 +30,8 @@ import {
   type OptionGroup,
 } from "@/lib/constants/listing-options";
 import type { Tables } from "@/lib/types/database";
+import type { ListingUploader } from "@/lib/data/uploaderListings";
+import UploaderLink from "@/components/shared/UploaderLink";
 import PendingReviewBanner from "@/components/listing/PendingReviewBanner";
 import {
   previewContactPhone,
@@ -47,12 +49,15 @@ interface Props {
   service: ServiceWithOwner;
   isMock?: boolean;
   isPending?: boolean;
+  /** The driver's public listings (C68); absent on the preview path. */
+  uploader?: ListingUploader | null;
 }
 
 export default function TransportDetailClient({
   service,
   isMock = false,
   isPending = false,
+  uploader = null,
 }: Props) {
   const router = useRouter();
   const t = useTranslations("TransportDetail");
@@ -197,7 +202,7 @@ export default function TransportDetailClient({
           </div>
           <div className="pb-1">
             <h1 className="flex items-center gap-1.5 text-[20px] font-black leading-tight text-[#1E293B] sm:text-[22px]">
-              {driverName}
+              <UploaderLink uploader={uploader}>{driverName}</UploaderLink>
               {(owner?.is_verified ?? isMock) && (
                 <BadgeCheck className="h-5 w-5 text-[#22C55E]" />
               )}

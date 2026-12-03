@@ -33,6 +33,8 @@ import { useFavorite } from "@/lib/hooks/useFavorite";
 import { useListingViewCount } from "@/lib/hooks/useListingViewCount";
 import { ShareMenu } from "@/components/shared/ShareMenu";
 import type { Tables, Database } from "@/lib/types/database";
+import type { ListingUploader } from "@/lib/data/uploaderListings";
+import UploaderLink from "@/components/shared/UploaderLink";
 import { SkierLoader } from "@/components/shared/SkierLoader";
 import LazyOnVisible from "@/components/shared/LazyOnVisible";
 import { MobileStickyCTA } from "@/components/shared/MobileStickyCTA";
@@ -89,6 +91,8 @@ interface Props {
    * round-trip for it.
    */
   priceAlertMode?: "off" | "qa" | "on";
+  /** The seller's public listings (C68); only the person branch links them. */
+  uploader?: ListingUploader | null;
 }
 
 const CONSTRUCTION_MILESTONES: Array<{
@@ -177,6 +181,7 @@ export default function SaleDetailClient({
   property,
   isPending = false,
   priceAlertMode = "off",
+  uploader = null,
 }: Props) {
   const t = useTranslations("SaleDetail");
   const tDetail = useTranslations("PropertyDetail");
@@ -823,7 +828,9 @@ export default function SaleDetailClient({
                   </div>
                   <div className="min-w-0">
                     <p className="truncate text-[15px] font-bold text-[#1E293B]">
-                      {owner?.display_name ?? tDetail("ownerFallback")}
+                      <UploaderLink uploader={uploader}>
+                        {owner?.display_name ?? tDetail("ownerFallback")}
+                      </UploaderLink>
                     </p>
                     {owner?.is_verified ? (
                       <div className="flex items-center gap-1 text-xs text-[#16A34A]">

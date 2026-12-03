@@ -5,6 +5,7 @@ import type { AppLocale } from "@/i18n/routing";
 import { getMockService, isMockServiceId } from "@/lib/mock/services";
 import type { ServiceWithFoodExtras } from "@/lib/mock/services";
 import { getCachedPublicService } from "@/lib/data/getCachedPublicListing";
+import { getCachedListingUploader } from "@/lib/data/uploaderListings";
 import { pickDescription } from "@/lib/seo/description";
 import { buildListingMetadata, redirectToCanonicalListing } from "@/lib/seo";
 import { serviceViewUrl } from "@/lib/utils/listingUrls";
@@ -83,6 +84,9 @@ export default async function ServiceDetailPage({ params }: Props) {
   // Cached public (active) service — zero DB round-trip on a cache hit. A
   // transient miss-time error rethrows so this render fails (uncached) instead
   // of caching a 404 of a live listing for the next 60s.
+  // The provider's listings, alongside; never rejects (a failure leaves the
+  // plain name, C68).
+  const uploaderPromise = getCachedListingUploader("service", id);
   let cached: ServiceWithFoodExtras | null = null;
   try {
     cached = await getCachedPublicService(id);
@@ -101,6 +105,8 @@ export default async function ServiceDetailPage({ params }: Props) {
     locale,
   );
 
+  const uploader = await uploaderPromise;
+
   return (
     <>
       <ListingBreadcrumbs
@@ -109,7 +115,12 @@ export default async function ServiceDetailPage({ params }: Props) {
         title={cached.title}
         path={`/services/${id}`}
       />
-      <ServiceDetailClient service={cached} isMock={false} isPending={false} />
+      <ServiceDetailClient
+        service={cached}
+        isMock={false}
+        isPending={false}
+        uploader={uploader}
+      />
       <RelatedListings
         locale={locale}
         kind="services"

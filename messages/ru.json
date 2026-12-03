@@ -1432,6 +1432,7 @@
     "genericError": "Ошибка"
   },
   "Shared": {
+    "uploaderListings": "Все объявления автора",
     "foreignPhoneHint": "Иностранный номер? Начните с +",
     "foreignPhoneNoSms": "SMS отправляется только на грузинские номера",
     "listingId": "ID: {id}",
@@ -8014,6 +8015,13 @@
         "listingsTitle": "Квартиры и коттеджи в районе «25-ианеби»"
       }
     }
+  },
+  "UploaderListings": {
+    "nameFallback": "Пользователь",
+    "count": "{count, plural, one {# объявление} few {# объявления} many {# объявлений} other {# объявления}}",
+    "metaTitle": "{name} — объявления",
+    "metaDescription": "{name} — все объявления в Бакуриани на MyBakuriani ({count}).",
+    "notFound": "Объявления не найдены"
   },
   "RelatedListings": {
     "title": {

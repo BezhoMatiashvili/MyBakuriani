@@ -6,6 +6,7 @@ import { smsFeatureMode } from "@/lib/sms/feature-flags";
 import { getMockProperty, isMockPropertyId } from "@/lib/mock/properties";
 import type { PropertyWithProfile } from "@/lib/data/getPropertyById";
 import { getCachedPublicProperty } from "@/lib/data/getCachedPublicListing";
+import { getCachedListingUploader } from "@/lib/data/uploaderListings";
 import { pickDescription } from "@/lib/seo/description";
 import { buildListingMetadata, redirectToCanonicalListing } from "@/lib/seo";
 import { propertyViewUrl } from "@/lib/utils/listingUrls";
@@ -96,6 +97,9 @@ export default async function SaleDetailPage({ params }: Props) {
   // Cached public (active) listing — zero DB round-trip on a cache hit. A
   // transient miss-time error rethrows so this render fails (uncached) instead
   // of caching a 404 of a live listing for the next 60s.
+  // The seller's listings, alongside; never rejects (a failure leaves the
+  // plain name, C68).
+  const uploaderPromise = getCachedListingUploader("property", id);
   let cached: PropertyWithProfile | null = null;
   try {
     cached = await getCachedPublicProperty(id);
@@ -114,6 +118,8 @@ export default async function SaleDetailPage({ params }: Props) {
     locale,
   );
 
+  const uploader = await uploaderPromise;
+
   return (
     <>
       <ListingBreadcrumbs
@@ -126,6 +132,7 @@ export default async function SaleDetailPage({ params }: Props) {
         property={cached}
         isPending={false}
         priceAlertMode={priceAlertMode}
+        uploader={uploader}
       />
       <ListingFacts
         locale={locale}

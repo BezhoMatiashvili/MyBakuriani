@@ -117,6 +117,13 @@ const nextConfig: NextConfig = {
         source: "/:locale(ka|en|ru)?/faq",
         ...edgeCached,
       },
+      // An uploader's listings (C68) are ISR (revalidate = 60) and cookie-free
+      // like the detail pages: same bound, so a new listing shows within
+      // minutes. Not in :kind/:list above (those mirror the listing kinds).
+      {
+        source: "/:locale(ka|en|ru)?/user/:userId([^/.]+)",
+        ...edgeCached,
+      },
       // /_next/image picks WebP or the upstream format from Accept and answers
       // Vary: Accept, but the CDN keys on the URL alone: a client without
       // image/webp in Accept (a crawler, curl) cached a JPEG/PNG that every

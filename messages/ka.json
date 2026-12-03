@@ -1432,6 +1432,7 @@
     "genericError": "შეცდომა"
   },
   "Shared": {
+    "uploaderListings": "ამტვირთავის ყველა განცხადება",
     "foreignPhoneHint": "უცხოური ნომერი? დაიწყეთ +-ით",
     "foreignPhoneNoSms": "SMS მხოლოდ ქართულ ნომრებზე იგზავნება",
     "listingId": "ID: {id}",
@@ -8014,6 +8015,13 @@
         "listingsTitle": "ბინები და კოტეჯები უბანში „25-იანები“"
       }
     }
+  },
+  "UploaderListings": {
+    "nameFallback": "მომხმარებელი",
+    "count": "{count} განცხადება",
+    "metaTitle": "{name} — განცხადებები",
+    "metaDescription": "{name} — ყველა განცხადება ბაკურიანში, MyBakuriani-ზე ({count}).",
+    "notFound": "განცხადებები ვერ მოიძებნა"
   },
   "RelatedListings": {
     "title": {

@@ -9,8 +9,10 @@ import {
   ChevronRight,
 } from "lucide-react";
 import { CallButton } from "@/components/shared/CallButton";
+import UploaderLink from "@/components/shared/UploaderLink";
 import { WhatsAppButton } from "@/components/shared/WhatsAppButton";
 import { useMoney } from "@/lib/currency/client";
+import type { ListingUploader } from "@/lib/data/uploaderListings";
 import { formatPrice } from "@/lib/utils/format";
 import {
   sumNightlyPrice,
@@ -54,6 +56,8 @@ interface BookingSidebarProps {
   hasWhatsapp?: boolean;
   ownerWhatsapp?: string | null;
   ownerId?: string | null;
+  /** The host's name links to all of their public listings (C68). */
+  uploader?: ListingUploader | null;
   propertyId?: string | null;
   selectedRange: DateRange;
   onRangeChange?: (range: DateRange) => void;
@@ -219,6 +223,7 @@ export function BookingSidebar({
   ownerPhone,
   hasWhatsapp = false,
   ownerWhatsapp,
+  uploader,
   propertyId,
   selectedRange,
   onRangeChange,
@@ -570,7 +575,9 @@ export function BookingSidebar({
                 {t("verifiedOwner")}
               </p>
             )}
-            <p className="text-[15px] font-black text-[#1E293B]">{ownerName}</p>
+            <p className="text-[15px] font-black text-[#1E293B]">
+              <UploaderLink uploader={uploader}>{ownerName}</UploaderLink>
+            </p>
           </div>
         </div>
       </div>

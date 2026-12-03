@@ -41,6 +41,7 @@ const BakurianiMap = dynamic(
 import { type CalendarDate } from "@/components/booking/CalendarGrid";
 import { AvailabilityCalendar } from "@/components/booking/AvailabilityCalendar";
 import type { Tables } from "@/lib/types/database";
+import type { ListingUploader } from "@/lib/data/uploaderListings";
 import { MobileStickyCTA } from "@/components/shared/MobileStickyCTA";
 import { OwnershipVerifiedBadge } from "@/components/shared/OwnershipVerifiedBadge";
 import { useMoney } from "@/lib/currency/client";
@@ -87,6 +88,8 @@ interface Props {
   isPending?: boolean;
   calendarBlocks: CalendarBlock[];
   priceOverrides?: PriceOverrideRow[];
+  /** The host's public listings (C68); absent on the preview path. */
+  uploader?: ListingUploader | null;
 }
 
 export default function HotelDetailClient({
@@ -94,6 +97,7 @@ export default function HotelDetailClient({
   isPending = false,
   calendarBlocks,
   priceOverrides = [],
+  uploader = null,
 }: Props) {
   const t = useTranslations("HotelDetail");
   const tDetail = useTranslations("PropertyDetail");
@@ -521,6 +525,7 @@ export default function HotelDetailClient({
               pricePerNight={nightlyPrice}
               minBookingDays={property.min_booking_days ?? 0}
               ownerName={owner?.display_name ?? t("hotel")}
+              uploader={uploader}
               ownerAvatar={owner?.avatar_url ?? null}
               isOwnerVerified={owner?.is_verified ?? false}
               ownerPhone={previewContactPhone(property)}

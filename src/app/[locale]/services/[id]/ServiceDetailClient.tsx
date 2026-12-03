@@ -30,6 +30,8 @@ import {
   type OptionGroup,
 } from "@/lib/constants/listing-options";
 import type { Tables } from "@/lib/types/database";
+import type { ListingUploader } from "@/lib/data/uploaderListings";
+import UploaderLink from "@/components/shared/UploaderLink";
 import PendingReviewBanner from "@/components/listing/PendingReviewBanner";
 import {
   previewContactPhone,
@@ -47,12 +49,15 @@ interface Props {
   service: ServiceWithOwner;
   isMock?: boolean;
   isPending?: boolean;
+  /** The provider's public listings (C68); absent on the preview path. */
+  uploader?: ListingUploader | null;
 }
 
 export default function ServiceDetailClient({
   service,
   isMock = false,
   isPending = false,
+  uploader = null,
 }: Props) {
   const router = useRouter();
   const t = useTranslations("ServiceDetail");
@@ -160,7 +165,7 @@ export default function ServiceDetailClient({
                 </span>
               )}
             </span>
-            {providerName}
+            <UploaderLink uploader={uploader}>{providerName}</UploaderLink>
             {owner?.is_verified && (
               <BadgeCheck className="h-4 w-4 text-[#2563EB]" />
             )}

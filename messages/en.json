@@ -1432,6 +1432,7 @@
     "genericError": "Error"
   },
   "Shared": {
+    "uploaderListings": "All listings by this uploader",
     "foreignPhoneHint": "Foreign number? Start with +",
     "foreignPhoneNoSms": "SMS is sent only to Georgian numbers",
     "listingId": "ID: {id}",
@@ -8014,6 +8015,13 @@
         "listingsTitle": "Apartments and cottages in 25-ianebi"
       }
     }
+  },
+  "UploaderListings": {
+    "nameFallback": "User",
+    "count": "{count, plural, one {# listing} other {# listings}}",
+    "metaTitle": "{name} — listings",
+    "metaDescription": "{name} — all listings in Bakuriani on MyBakuriani ({count}).",
+    "notFound": "No listings found"
   },
   "RelatedListings": {
     "title": {

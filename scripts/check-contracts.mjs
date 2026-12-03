@@ -4769,6 +4769,53 @@ const describeSetMismatch = (label, left, leftName, right, rightName) => {
   else ok(`C67: ${BUILDERS.length} maps place every listing through listingMapPoint (own pin, else its zone's centre, marked approximate); the home maps read every listing from ${path} once opened; the phone preview stops at ${urlCap} URL characters, not at a count`);
 }
 
+// C68 — an uploader's public listings. (a) The two SQL functions are service_role
+// only, INVOKER with an empty search_path, and name only rows of the public reads;
+// (b) the pure module stays import-free of `@/` (scripts/unit loads it); (c) one
+// list definition (public_owner_listing_ids without seed rows) serves the page and
+// the count; (d) the page is ISR, noindex, built with buildPageMetadata, and has
+// its bounded edge rule; (e) the five uploader names are <UploaderLink>.
+{
+  const problems = [];
+  const migs = readdirSync(join(root, "supabase/migrations")).filter((f) => f.endsWith(".sql")).sort();
+  for (const [fn, sig] of [["public_owner_listing_ids", "uuid"], ["public_listing_owner", "text,\\s*uuid"]]) {
+    const file = migs.filter((f) => new RegExp(`CREATE\\s+(?:OR\\s+REPLACE\\s+)?FUNCTION\\s+public\\.${fn}\\s*\\(`, "i").test(read(join("supabase/migrations", f)))).at(-1);
+    if (!file) { problems.push(`no migration creates public.${fn}`); continue; }
+    const text = read(join("supabase/migrations", file)).replace(/--[^\n]*/g, "");
+    const body = text.match(new RegExp(`CREATE\\s+(?:OR\\s+REPLACE\\s+)?FUNCTION\\s+public\\.${fn}\\s*\\([\\s\\S]*?\\$function\\$;`, "i"))?.[0] ?? "";
+    if (/SECURITY\s+DEFINER/i.test(body)) problems.push(`${file}: ${fn} must not be SECURITY DEFINER`);
+    if (!/SET\s+search_path\s+TO\s+''/i.test(body)) problems.push(`${file}: ${fn} must set search_path to ''`);
+    if (!/JOIN\s+public\.properties\s+pr\s+ON\s+pr\.id\s*=\s*pp\.id/i.test(body) || !/FROM\s+public\.public_properties\s+pp/i.test(body) || !/FROM\s+public\.public_services\s+ps/i.test(body))
+      problems.push(`${file}: ${fn} must name only rows of public_properties / public_services`);
+    if (!new RegExp(`REVOKE\\s+ALL\\s+ON\\s+FUNCTION\\s+public\\.${fn}\\(${sig}\\)\\s+FROM\\s+PUBLIC,\\s*anon,\\s*authenticated`, "i").test(text)) problems.push(`${file}: ${fn} must revoke EXECUTE from PUBLIC, anon and authenticated`);
+    if (!new RegExp(`GRANT\\s+EXECUTE\\s+ON\\s+FUNCTION\\s+public\\.${fn}\\(${sig}\\)\\s+TO\\s+service_role`, "i").test(text)) problems.push(`${file}: ${fn} must grant EXECUTE to service_role`);
+    if (new RegExp(`GRANT\\s+[^;]*${fn}[^;]*\\bTO\\b[^;]*\\b(?:anon|authenticated|public)\\b`, "i").test(text)) problems.push(`${file}: ${fn} must not be granted to anon, authenticated or PUBLIC`);
+  }
+  const pure = "src/lib/uploader-listings.ts";
+  if (/from\s+["']@\//.test(read(pure))) problems.push(`${pure} must not import from @/ (scripts/unit loads it)`);
+  const lib = read("src/lib/data/uploaderListings.ts");
+  if (!/rpc\(\s*"public_owner_listing_ids"/.test(lib) || !/publicListingRefs\(/.test(lib) || !/isSeedListingId\(/.test(read(pure)))
+    problems.push("src/lib/data/uploaderListings.ts: the page and the count must both come from public_owner_listing_ids through publicListingRefs (seed rows left out)");
+  if (/\.eq\(\s*"owner_id"/.test(lib)) problems.push("src/lib/data/uploaderListings.ts must not filter the public reads by owner_id (they have no such column)");
+  const page = read("src/app/[locale]/user/[userId]/page.tsx");
+  if (!/export const revalidate = 60;/.test(page) || !/generateStaticParams\(\)\s*\{\s*return \[\];/.test(page)) problems.push("user/[userId]/page.tsx must be on-demand ISR (revalidate = 60, generateStaticParams returning [])");
+  if (!/buildPageMetadata\(/.test(page) || !/noindex:\s*true/.test(page)) problems.push("user/[userId]/page.tsx must build its metadata with buildPageMetadata and noindex: true");
+  if (/\b(?:cookies|headers)\(\)|searchParams/.test(page.replace(/\/\/[^\n]*/g, ""))) problems.push("user/[userId]/page.tsx must not read cookies, headers or searchParams (ISR, C28)");
+  if (!/source:\s*"\/:locale\(ka\|en\|ru\)\?\/user\/:userId\(\[\^\/\.\]\+\)",\s*\.\.\.edgeCached/.test(read("next.config.ts"))) problems.push("next.config.ts must give /user/:userId the bounded edge cache (edgeCached)");
+  const surfaces = [
+    "src/components/booking/BookingSidebar.tsx",
+    "src/app/[locale]/sales/[id]/SaleDetailClient.tsx",
+    "src/app/[locale]/services/[id]/ServiceDetailClient.tsx",
+    "src/app/[locale]/transport/[id]/TransportDetailClient.tsx",
+  ];
+  for (const file of surfaces) if (!/<UploaderLink\b/.test(read(file))) problems.push(`${file}: the uploader's name must be an <UploaderLink>`);
+  for (const kind of ["apartments", "hotels", "sales", "services", "transport"]) {
+    if (!/getCachedListingUploader\(/.test(read(`src/app/[locale]/${kind}/[id]/page.tsx`))) problems.push(`${kind}/[id]/page.tsx must pass getCachedListingUploader's result as uploader`);
+  }
+  if (problems.length) problems.forEach((p) => fail(`C68: ${p}`));
+  else ok("C68: an uploader's listings come from two service_role-only functions over the public reads; the page (ISR, noindex, bounded edge cache) and the five detail names share one list");
+}
+
 if (failures) {
   console.error(`\n${failures} contract check(s) failed.`);
   process.exit(1);

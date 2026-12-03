@@ -23,16 +23,17 @@ const SHOWN = 3;
 const FETCH = 12;
 
 // Only the columns the cards read. Plain literals so supabase-js types the rows.
-const PROPERTY_COLUMNS =
+// Also the uploader page's columns (C68), with the same card mappers below.
+export const PROPERTY_COLUMNS =
   "id, title, location, photos, price_per_night, sale_price, sale_price_gel, sale_price_currency, is_for_sale, capacity, rooms, is_vip, is_super_vip, discount_percent, discount_expires_at, created_at, distance_to_slope_m, construction_status, construction_progress_percent, house_rules, hotel_stars, is_b2b_partner, room_type, ownership_verified";
-const SERVICE_COLUMNS =
+export const SERVICE_COLUMNS =
   "id, title, category, position, location, photos, price, price_unit, discount_percent, discount_expires_at, best_active_menu_item_discount_percent, created_at, is_vip, is_super_vip, schedule, operating_hours, has_whatsapp, vehicle_capacity, transport_type, vehicle_make, route, routes, salary_type, salary_min, salary_max, salary_daily, salary_range, work_schedule, employment_schedule, ownership_verified, employment_type";
 
 // The categories /services lists; every other category has its own route.
 const SERVICES_CATEGORIES = ["handyman", "cleaning"] as const;
 
-type PropertyKind = "apartments" | "hotels" | "sales";
-type ServiceKind = Exclude<ListingKind, PropertyKind>;
+export type PropertyKind = "apartments" | "hotels" | "sales";
+export type ServiceKind = Exclude<ListingKind, PropertyKind>;
 type AreaOf = Awaited<ReturnType<typeof areaNamer>>;
 
 function isPropertyKind(kind: ListingKind): kind is PropertyKind {
@@ -83,15 +84,15 @@ async function loadServices(kind: ServiceKind, excludeId: string) {
   return data ?? [];
 }
 
-type PropertyRow = Awaited<ReturnType<typeof loadProperties>>[number];
-type ServiceRow = Awaited<ReturnType<typeof loadServices>>[number];
+export type PropertyRow = Awaited<ReturnType<typeof loadProperties>>[number];
+export type ServiceRow = Awaited<ReturnType<typeof loadServices>>[number];
 
 function topListings<T extends { id: string }>(rows: T[]): T[] {
   return rows.filter((row) => !isSeedListingId(row.id)).slice(0, SHOWN);
 }
 
 // The props the category pages give their cards (/sales/all for sales).
-function toPropertyCard(
+export function toPropertyCard(
   row: PropertyRow,
   kind: PropertyKind,
   areaOf: AreaOf,
@@ -140,7 +141,7 @@ function toPropertyCard(
   };
 }
 
-function toServiceCard(
+export function toServiceCard(
   row: ServiceRow,
   kind: ServiceKind,
   areaOf: AreaOf,
@@ -182,8 +183,19 @@ function toServiceCard(
   };
 }
 
+// Rows store Georgian schedule labels; unknown free text passes through.
+export function employmentScheduleLabel(
+  row: ServiceRow,
+  tOpts: Awaited<ReturnType<typeof getTranslations<"ListingOptions">>>,
+): string | null {
+  const raw = row.work_schedule ?? row.employment_schedule ?? row.employment_type;
+  if (!raw) return null;
+  const key = optionKeyFor("employmentTypes", raw);
+  return key ? tOpts(`employmentTypes.${key}`) : raw;
+}
+
 // As /employment builds its vacancy cards.
-function toEmploymentCard(
+export function toEmploymentCard(
   row: ServiceRow,
   scheduleLabel: string | null,
   areaOf: AreaOf,
@@ -242,15 +254,7 @@ export default async function RelatedListings({
   const tLanding = await getTranslations({ locale, namespace: "Landing" });
   const tOpts = await getTranslations({ locale, namespace: "ListingOptions" });
   const areaOf = await areaNamer(locale);
-
-  // Rows store Georgian schedule labels; unknown free text passes through.
-  const scheduleLabel = (row: ServiceRow): string | null => {
-    const raw =
-      row.work_schedule ?? row.employment_schedule ?? row.employment_type;
-    if (!raw) return null;
-    const key = optionKeyFor("employmentTypes", raw);
-    return key ? tOpts(`employmentTypes.${key}`) : raw;
-  };
+  const scheduleLabel = (row: ServiceRow) => employmentScheduleLabel(row, tOpts);
 
   const cards = isPropertyKind(kind)
     ? properties.map((row) => (

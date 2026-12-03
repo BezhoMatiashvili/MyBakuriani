@@ -46,6 +46,7 @@ const BakurianiMap = dynamic(
   },
 );
 import type { Tables } from "@/lib/types/database";
+import type { ListingUploader } from "@/lib/data/uploaderListings";
 import PendingReviewBanner from "@/components/listing/PendingReviewBanner";
 import BannerSlot from "@/components/banners/BannerSlot";
 import PropertyAmenities from "@/components/detail/PropertyAmenities";
@@ -77,6 +78,8 @@ interface Props {
   isPending?: boolean;
   calendarBlocks: CalendarBlock[];
   priceOverrides?: PriceOverrideRow[];
+  /** The host's public listings (C68); absent on the preview path. */
+  uploader?: ListingUploader | null;
 }
 
 export default function ApartmentDetailClient({
@@ -84,6 +87,7 @@ export default function ApartmentDetailClient({
   isPending = false,
   calendarBlocks,
   priceOverrides = [],
+  uploader = null,
 }: Props) {
   const t = useTranslations("ApartmentDetail");
   const tDetail = useTranslations("PropertyDetail");
@@ -412,6 +416,7 @@ export default function ApartmentDetailClient({
               pricePerNight={property.price_per_night}
               minBookingDays={property.min_booking_days ?? 1}
               ownerName={owner?.display_name ?? tDetail("ownerFallback")}
+              uploader={uploader}
               ownerAvatar={owner?.avatar_url ?? null}
               isOwnerVerified={owner?.is_verified ?? false}
               ownerPhone={previewContactPhone(property)}

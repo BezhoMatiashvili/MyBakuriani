@@ -9,6 +9,7 @@ import {
   getCachedPublicCalendar,
   getCachedPublicPriceOverrides,
 } from "@/lib/data/getCachedPublicListing";
+import { getCachedListingUploader } from "@/lib/data/uploaderListings";
 import { pickDescription } from "@/lib/seo/description";
 import { buildListingMetadata, redirectToCanonicalListing } from "@/lib/seo";
 import { propertyViewUrl } from "@/lib/utils/listingUrls";
@@ -108,6 +109,8 @@ export default async function ApartmentDetailPage({ params }: Props) {
   const extras = Promise.all([
     getCachedPublicCalendar(id),
     getCachedPublicPriceOverrides(id),
+    // Never rejects: a failure leaves the host's plain name (C68).
+    getCachedListingUploader("property", id),
   ]);
   void extras.catch(() => {});
 
@@ -129,7 +132,7 @@ export default async function ApartmentDetailPage({ params }: Props) {
     locale,
   );
 
-  const [calendarBlocks, priceOverrides] = await extras;
+  const [calendarBlocks, priceOverrides, uploader] = await extras;
 
   return (
     <>
@@ -144,6 +147,7 @@ export default async function ApartmentDetailPage({ params }: Props) {
         isPending={false}
         calendarBlocks={calendarBlocks}
         priceOverrides={priceOverrides}
+        uploader={uploader}
       />
       <ListingFacts
         locale={locale}

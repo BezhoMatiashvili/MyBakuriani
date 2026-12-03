@@ -8695,6 +8695,17 @@ export type Database = {
           net: number;
         }[];
       };
+      public_listing_owner: {
+        Args: { p_id: string; p_kind: string };
+        Returns: string;
+      };
+      public_owner_listing_ids: {
+        Args: { p_owner: string };
+        Returns: {
+          id: string;
+          kind: string;
+        }[];
+      };
       purchase_company_subscription: {
         Args: { p_org_id: string; p_tier: string; p_user_id: string };
         Returns: Json;
