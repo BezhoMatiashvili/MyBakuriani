@@ -3986,6 +3986,7 @@ const describeSetMismatch = (label, left, leftName, right, rightName) => {
   const problems = [];
   const NUMBER = "src/lib/utils/number.ts";
   const INPUT = "src/components/forms/PhoneInput.tsx";
+  const COUNTRIES = "src/lib/utils/phone-countries.ts";
   const ORG = "src/app/[locale]/dashboard/seller/organizations/new/page.tsx";
   const SERVICE = "src/app/[locale]/create/service/page.tsx";
   const SUPPORT = "src/lib/support/actions.ts";
@@ -4000,9 +4001,9 @@ const describeSetMismatch = (label, left, leftName, right, rightName) => {
     "src/app/[locale]/create/transport/page.tsx",
     "src/app/[locale]/create/employment/page.tsx",
     ORG,
+    "src/app/[locale]/dashboard/food/parameters/page.tsx",
   ];
-  const plainForms = ["src/app/[locale]/dashboard/food/parameters/page.tsx"];
-  const forms = new Set([...inputForms, ...plainForms]);
+  const forms = new Set(inputForms);
   for (const [file, text] of srcText) {
     if (file !== NUMBER && file !== OTP && /\bisGeLandline\b/.test(text)) problems.push(`${file} uses isGeLandline (only PhoneOtpForm may, to word why sign-in refuses a landline)`);
     if (!CANONICALIZERS.has(file) && /\+995\$\{|["']\+995["']\s*\+/.test(text)) problems.push(`${file} builds a "+995" number itself; save a field through toStoredPhone (a foreign number would be mangled)`);
@@ -4026,9 +4027,6 @@ const describeSetMismatch = (label, left, leftName, right, rightName) => {
     const marked = (text.match(/<PhoneInput\b[\s\S]*?\/>/g) || []).filter((el) => /\ballowLandline\b/.test(el));
     if ((text.match(/\ballowLandline\b/g) || []).length !== 1 || marked.length !== 1) problems.push(`${file} must mark exactly one PhoneInput allowLandline`);
     else if (!/\bvalue=\{phone\}/.test(marked[0]) || /whatsapp/i.test(marked[0])) problems.push(`${file}: allowLandline must sit on the contact phone (value={phone}), never on WhatsApp`);
-  }
-  for (const file of plainForms) {
-    if (/\ballowLandline\b/.test(srcText.get(file) ?? "")) problems.push(`${file} has no PhoneInput, so no allowLandline`);
   }
   const service = srcText.get(SERVICE) ?? "";
   if (!/allowLandline=\{!isCleaningListing\}/.test(service)) problems.push(`${SERVICE} must keep allowLandline={!isCleaningListing} (a cleaner's number is the call-out SMS fallback, C18)`);
@@ -4101,9 +4099,15 @@ const describeSetMismatch = (label, left, leftName, right, rightName) => {
     const found = newestMatch(new RegExp(`create\\s+(?:or\\s+replace\\s+)?view\\s+(?:public\\.)?${view}\\b[^;]*;`, "i"));
     if (!/\bis_foreign_phone\(regexp_replace\((?:pr|s)\.whatsapp\b/.test(found?.m[0] ?? "")) problems.push(`${found?.file ?? "supabase/migrations"}: the newest ${view}.has_whatsapp must also take a foreign number (is_foreign_phone)`);
   }
-  if (/^\s*import\s|^\s*export\s+(?:\*|\{[^}]*\})\s+from\b|\brequire\(/m.test(number)) problems.push(`${NUMBER} must stay import-free (scripts/unit loads it bare)`);
+  for (const [file, text] of [[NUMBER, number], [COUNTRIES, read(COUNTRIES)]]) {
+    if (/^\s*import\s|^\s*export\s+(?:\*|\{[^}]*\})\s+from\b|\brequire\(/m.test(text)) problems.push(`${file} must stay import-free (scripts/unit loads it bare)`);
+  }
+  // The country picker never hands a form a bare "+<code>" (every form checks a non-empty phone) and leaves
+  // the Georgian-only fields (sign-in, a cleaning service) a fixed +995 box.
+  const input = read(INPUT);
+  if (!/georgianOnly \?/.test(input) || !/\bwithCountry\(/.test(input) || /`\+\$\{code\}`/.test(input)) problems.push(`${INPUT} must build a foreign number only through withCountry (never a bare "+<code>") and keep georgianOnly a fixed +995`);
   if (problems.length) problems.forEach((p) => fail(`C56: ${p}`));
-  else ok(`C56: the ${forms.size} contact forms take a Georgian or foreign contact phone (create/service's cleaning sphere stays a Georgian mobile); the reveal and ${telLinks} tel: links dial toDialE164 or the site's number, ${waLinks} wa.me links use toMobileE164; SMS and sign-in stay Georgian mobile-only (${canon.file}); the foreign rule matches ${sqlForeign.file}; only the canonicalizers build "+995"; number.ts import-free`);
+  else ok(`C56: the ${forms.size} contact forms take a Georgian or foreign contact phone (create/service's cleaning sphere stays a Georgian mobile); the reveal and ${telLinks} tel: links dial toDialE164 or the site's number, ${waLinks} wa.me links use toMobileE164; SMS and sign-in stay Georgian mobile-only (${canon.file}); the foreign rule matches ${sqlForeign.file}; only the canonicalizers build "+995"; PhoneInput's country picker builds numbers through withCountry; number.ts and phone-countries.ts import-free`);
 }
 
 // C57 — a cadastral code is public only when its owner turns the switch on. (a) Both listing forms start the switch

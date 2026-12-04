@@ -1433,7 +1433,7 @@
   },
   "Shared": {
     "uploaderListings": "ამტვირთავის ყველა განცხადება",
-    "foreignPhoneHint": "უცხოური ნომერი? დაიწყეთ +-ით",
+    "countryCode": "ქვეყნის კოდი",
     "foreignPhoneNoSms": "SMS მხოლოდ ქართულ ნომრებზე იგზავნება",
     "listingId": "ID: {id}",
     "loading": "იტვირთება",

@@ -9,7 +9,8 @@ import { useAuth } from "@/lib/hooks/useAuth";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { Tables } from "@/lib/types/database";
 import { updateSelfServiceProfile } from "@/lib/self-service/client";
-import { toMobileE164 } from "@/lib/utils/number";
+import { toLocalGePhone, toMobileE164 } from "@/lib/utils/number";
+import PhoneInput from "@/components/forms/PhoneInput";
 import ChangePasswordCard from "@/components/auth/ChangePasswordCard";
 
 export default function RenterSettingsPage() {
@@ -24,7 +25,7 @@ export default function RenterSettingsPage() {
   const [saving, setSaving] = useState(false);
 
   const [displayName, setDisplayName] = useState("");
-  const [phone, setPhone] = useState("+995 599 00 00 00");
+  const [phone, setPhone] = useState("");
   const [personalId, setPersonalId] = useState("");
   const [whatsapp, setWhatsapp] = useState(true);
 
@@ -48,7 +49,7 @@ export default function RenterSettingsPage() {
       if (data) {
         setProfile(data);
         setDisplayName(data.display_name);
-        if (data.phone) setPhone(data.phone);
+        setPhone(toLocalGePhone(data.phone));
         setPersonalId(data.personal_id ?? "");
         setWhatsapp(data.whatsapp_enabled ?? true);
         const prefs = data.notification_prefs as Record<string, unknown> | null;
@@ -166,13 +167,7 @@ export default function RenterSettingsPage() {
             </Field>
 
             <Field label={tShared("publicPhone")}>
-              <input
-                type="tel"
-                value={phone}
-                onChange={(e) => setPhone(e.target.value)}
-                className="w-full rounded-xl border border-[#E2E8F0] bg-white px-4 py-3 text-[13px] font-semibold text-[#0F172A] focus:border-[#2563EB] focus:outline-none focus:ring-2 focus:ring-[#2563EB]/10"
-                placeholder="+995 599 00 00 00"
-              />
+              <PhoneInput value={phone} onChange={setPhone} />
             </Field>
 
             <Field label={tShared("personalId")}>

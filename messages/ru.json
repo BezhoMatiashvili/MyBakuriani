@@ -1433,7 +1433,7 @@
   },
   "Shared": {
     "uploaderListings": "Все объявления автора",
-    "foreignPhoneHint": "Иностранный номер? Начните с +",
+    "countryCode": "Код страны",
     "foreignPhoneNoSms": "SMS отправляется только на грузинские номера",
     "listingId": "ID: {id}",
     "loading": "Загрузка",

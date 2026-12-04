@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
 import { motion } from "framer-motion";
-import { Check, MessageCircle } from "lucide-react";
+import { Check } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { useAuth } from "@/lib/hooks/useAuth";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -15,12 +15,12 @@ import {
 import { StyledSelect } from "@/components/ui/styled-select";
 import { CUISINE_TYPES } from "@/lib/constants/listing-options";
 import {
-  groupGePhone,
   isValidContactPhone,
   isValidPhone,
   sanitizeGePhone,
   toStoredPhone,
 } from "@/lib/utils/number";
+import PhoneInput from "@/components/forms/PhoneInput";
 import type { Tables } from "@/lib/types/database";
 import { scrollToFirstInvalid } from "@/lib/forms/scroll-to-error";
 import ChangePasswordCard from "@/components/auth/ChangePasswordCard";
@@ -38,7 +38,6 @@ export default function FoodParametersPage() {
   const tOpts = useTranslations("ListingOptions");
   const tShared = useTranslations("DashboardShared");
   const tCreate = useTranslations("CreateShared");
-  const tCommon = useTranslations("Shared");
   const cuisineTypeOptions = useMemo(
     () =>
       CUISINE_TYPES.map((o) => ({
@@ -209,24 +208,16 @@ export default function FoodParametersPage() {
               {loading ? (
                 <Skeleton className="h-11 rounded-xl" />
               ) : (
-                <input
-                  type="tel"
-                  inputMode="tel"
-                  value={phone.startsWith("+") ? phone : groupGePhone(phone)}
-                  onChange={(e) => setPhone(sanitizeGePhone(e.target.value))}
-                  placeholder="+995 5XX XX XX XX"
-                  className="h-11 w-full rounded-xl border border-[#E2E8F0] bg-white px-4 text-[13px] font-semibold text-[#0F172A] placeholder:text-[#94A3B8] focus:border-[#F97316] focus:outline-none focus:ring-2 focus:ring-[#F97316]/10"
+                <PhoneInput
+                  value={phone}
+                  onChange={setPhone}
+                  allowLandline
+                  error={
+                    phone && !isValidContactPhone(phone)
+                      ? tCreate("invalidContactPhone")
+                      : null
+                  }
                 />
-              )}
-              {phone && !isValidContactPhone(phone) && (
-                <p className="mt-1 text-xs text-[#EF4444]">
-                  {tCreate("invalidContactPhone")}
-                </p>
-              )}
-              {!loading && !phone && (
-                <p className="mt-1 text-xs text-[#94A3B8]">
-                  {tCommon("foreignPhoneHint")}
-                </p>
               )}
             </div>
 
@@ -237,29 +228,15 @@ export default function FoodParametersPage() {
               {loading ? (
                 <Skeleton className="h-11 rounded-xl" />
               ) : (
-                <div className="relative">
-                  <MessageCircle className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#16A34A]" />
-                  <input
-                    type="tel"
-                    inputMode="tel"
-                    value={whatsapp}
-                    onChange={(e) =>
-                      setWhatsapp(sanitizeGePhone(e.target.value))
-                    }
-                    placeholder="+995 5XX XX XX XX"
-                    className="h-11 w-full rounded-xl border border-[#E2E8F0] bg-white pl-10 pr-4 text-[13px] font-semibold text-[#0F172A] placeholder:text-[#94A3B8] focus:border-[#16A34A] focus:outline-none focus:ring-2 focus:ring-[#16A34A]/10"
-                  />
-                </div>
-              )}
-              {whatsapp && !isValidPhone(whatsapp) && (
-                <p className="mt-1 text-xs text-[#EF4444]">
-                  {tShared("invalidPhone")}
-                </p>
-              )}
-              {!loading && !whatsapp && (
-                <p className="mt-1 text-xs text-[#94A3B8]">
-                  {tCommon("foreignPhoneHint")}
-                </p>
+                <PhoneInput
+                  value={whatsapp}
+                  onChange={setWhatsapp}
+                  error={
+                    whatsapp && !isValidPhone(whatsapp)
+                      ? tShared("invalidPhone")
+                      : null
+                  }
+                />
               )}
             </div>
 

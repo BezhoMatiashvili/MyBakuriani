@@ -3,17 +3,17 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { motion } from "framer-motion";
-import { Camera, Check, Mail, Phone, Save, User } from "lucide-react";
+import { Camera, Check, Mail, Save, User } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { useAuth } from "@/lib/hooks/useAuth";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
   isValidPhone,
-  sanitizeGePhone,
   toLocalGePhone,
   toStoredPhone,
 } from "@/lib/utils/number";
+import PhoneInput from "@/components/forms/PhoneInput";
 import type { Tables } from "@/lib/types/database";
 import { updateSelfServiceProfile } from "@/lib/self-service/client";
 import { NotificationPreferences } from "@/components/consent/NotificationPreferences";
@@ -22,7 +22,6 @@ import ChangePasswordCard from "@/components/auth/ChangePasswordCard";
 export default function GuestProfilePage() {
   const t = useTranslations("GuestProfile");
   const tShared = useTranslations("CreateShared");
-  const tCommon = useTranslations("Shared");
   const { user } = useAuth();
   const supabase = createClient();
 
@@ -251,22 +250,13 @@ export default function GuestProfilePage() {
               />
             </ProfileField>
 
-            <ProfileField
-              label={t("phone")}
-              icon={<Phone className="h-4 w-4 text-[#94A3B8]" />}
-              loading={loading}
-              error={
-                phone && !isValidPhone(phone) ? tShared("invalidPhone") : null
-              }
-              hint={phone ? null : tCommon("foreignPhoneHint")}
-            >
-              <input
-                type="tel"
-                inputMode="tel"
+            <ProfileField label={t("phone")} icon={null} loading={loading}>
+              <PhoneInput
                 value={phone}
-                onChange={(e) => setPhone(sanitizeGePhone(e.target.value))}
-                placeholder="599 12 34 56"
-                className="h-12 w-full rounded-xl border border-[#E2E8F0] bg-white pl-11 pr-4 text-[13px] font-semibold text-[#0F172A] focus:border-[#0F8F60] focus:outline-none focus:ring-2 focus:ring-[#0F8F60]/10"
+                onChange={setPhone}
+                error={
+                  phone && !isValidPhone(phone) ? tShared("invalidPhone") : null
+                }
               />
             </ProfileField>
 

@@ -9,10 +9,10 @@ import { createClient } from "@/lib/supabase/client";
 import { useAuth } from "@/lib/hooks/useAuth";
 import {
   isValidPhone,
-  sanitizeGePhone,
   toLocalGePhone,
   toStoredPhone,
 } from "@/lib/utils/number";
+import PhoneInput from "@/components/forms/PhoneInput";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { updateSelfServiceProfile } from "@/lib/self-service/client";
@@ -29,7 +29,6 @@ export default function ServiceParametersPage() {
   const t = useTranslations("ServiceParameters");
   const tShared = useTranslations("DashboardShared");
   const tCreate = useTranslations("CreateShared");
-  const tCommon = useTranslations("Shared");
   const { user } = useAuth();
   const supabase = createClient();
   // Shared by the four service cabinets. Only a job application (employment) is
@@ -252,24 +251,15 @@ export default function ServiceParametersPage() {
               {loading ? (
                 <Skeleton className="h-11 rounded-xl" />
               ) : (
-                <input
-                  type="tel"
-                  inputMode="tel"
+                <PhoneInput
                   value={phone}
-                  onChange={(e) => setPhone(sanitizeGePhone(e.target.value))}
-                  placeholder="+995 5XX XX XX XX"
-                  className="h-11 w-full rounded-xl border border-[#E2E8F0] bg-white px-4 text-[13px] font-semibold text-[#0F172A] placeholder:text-[#94A3B8] focus:border-[#2563EB] focus:outline-none focus:ring-2 focus:ring-[#2563EB]/10"
+                  onChange={setPhone}
+                  error={
+                    phone && !isValidPhone(phone)
+                      ? tShared("invalidPhone")
+                      : null
+                  }
                 />
-              )}
-              {phone && !isValidPhone(phone) && (
-                <p className="mt-1 text-xs text-[#EF4444]">
-                  {tShared("invalidPhone")}
-                </p>
-              )}
-              {!loading && !phone && (
-                <p className="mt-1 text-xs text-[#94A3B8]">
-                  {tCommon("foreignPhoneHint")}
-                </p>
               )}
             </div>
 
@@ -289,24 +279,15 @@ export default function ServiceParametersPage() {
               <label className="mb-1.5 block text-[11px] font-bold uppercase tracking-wide text-[#64748B]">
                 {tShared("whatsappNumber")}
               </label>
-              <input
-                type="tel"
-                inputMode="tel"
+              <PhoneInput
                 value={whatsapp}
-                onChange={(e) => setWhatsapp(sanitizeGePhone(e.target.value))}
-                placeholder="+995 5XX XX XX XX"
-                className="h-11 w-full rounded-xl border border-[#E2E8F0] bg-white px-4 text-[13px] font-semibold text-[#0F172A] placeholder:text-[#94A3B8] focus:border-[#16A34A] focus:outline-none focus:ring-2 focus:ring-[#16A34A]/10"
+                onChange={setWhatsapp}
+                error={
+                  whatsapp && !isValidPhone(whatsapp)
+                    ? tShared("invalidPhone")
+                    : null
+                }
               />
-              {whatsapp && !isValidPhone(whatsapp) && (
-                <p className="mt-1 text-xs text-[#EF4444]">
-                  {tShared("invalidPhone")}
-                </p>
-              )}
-              {!whatsapp && (
-                <p className="mt-1 text-xs text-[#94A3B8]">
-                  {tCommon("foreignPhoneHint")}
-                </p>
-              )}
             </div>
           </div>
 

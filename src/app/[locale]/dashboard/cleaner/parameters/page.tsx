@@ -7,8 +7,6 @@ import {
   Clock,
   IdCard,
   MapPin,
-  MessageCircle,
-  Phone,
   Save,
   Upload,
   User,
@@ -16,10 +14,10 @@ import {
 import { useTranslations } from "next-intl";
 import {
   isValidPhone,
-  sanitizeGePhone,
   toLocalGePhone,
   toStoredPhone,
 } from "@/lib/utils/number";
+import PhoneInput from "@/components/forms/PhoneInput";
 import { createClient } from "@/lib/supabase/client";
 import { useAuth } from "@/lib/hooks/useAuth";
 import ChangePasswordCard from "@/components/auth/ChangePasswordCard";
@@ -89,7 +87,6 @@ export default function CleanerParametersPage() {
   const t = useTranslations("CleanerParameters");
   const tShared = useTranslations("DashboardShared");
   const tCreate = useTranslations("CreateShared");
-  const tCommon = useTranslations("Shared");
   const { user } = useAuth();
   const supabase = createClient();
 
@@ -499,48 +496,34 @@ export default function CleanerParametersPage() {
             <ParameterField
               label={t("phone")}
               fieldKey="phone"
-              icon={<Phone className="h-4 w-4 text-[#94A3B8]" />}
+              icon={null}
               loading={loading}
-              error={
-                form.phone && !isValidPhone(form.phone)
-                  ? tShared("invalidPhone")
-                  : null
-              }
-              hint={form.phone ? null : tCommon("foreignPhoneHint")}
             >
-              <input
-                type="tel"
-                inputMode="tel"
+              <PhoneInput
                 value={form.phone}
-                onChange={(e) =>
-                  setField("phone", sanitizeGePhone(e.target.value))
+                onChange={(value) => setField("phone", value)}
+                error={
+                  form.phone && !isValidPhone(form.phone)
+                    ? tShared("invalidPhone")
+                    : null
                 }
-                placeholder="599 12 34 56"
-                className="h-12 w-full rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] pl-11 pr-4 text-[13px] font-semibold text-[#0F172A] placeholder:text-[#94A3B8] focus:border-[#2563EB] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#2563EB]/10"
               />
             </ParameterField>
 
             <ParameterField
               label={t("whatsapp")}
               fieldKey="whatsapp"
-              icon={<MessageCircle className="h-4 w-4 text-[#22C55E]" />}
+              icon={null}
               loading={loading}
-              error={
-                form.whatsapp && !isValidPhone(form.whatsapp)
-                  ? tShared("invalidPhone")
-                  : null
-              }
-              hint={form.whatsapp ? null : tCommon("foreignPhoneHint")}
             >
-              <input
-                type="tel"
-                inputMode="tel"
+              <PhoneInput
                 value={form.whatsapp}
-                onChange={(e) =>
-                  setField("whatsapp", sanitizeGePhone(e.target.value))
+                onChange={(value) => setField("whatsapp", value)}
+                error={
+                  form.whatsapp && !isValidPhone(form.whatsapp)
+                    ? tShared("invalidPhone")
+                    : null
                 }
-                placeholder="599 12 34 56"
-                className="h-12 w-full rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] pl-11 pr-4 text-[13px] font-semibold text-[#0F172A] placeholder:text-[#94A3B8] focus:border-[#2563EB] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#2563EB]/10"
               />
             </ParameterField>
 

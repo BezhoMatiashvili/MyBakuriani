@@ -1433,7 +1433,7 @@
   },
   "Shared": {
     "uploaderListings": "All listings by this uploader",
-    "foreignPhoneHint": "Foreign number? Start with +",
+    "countryCode": "Country code",
     "foreignPhoneNoSms": "SMS is sent only to Georgian numbers",
     "listingId": "ID: {id}",
     "loading": "Loading",
