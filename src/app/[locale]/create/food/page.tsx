@@ -140,6 +140,8 @@ function CreateFoodPageInner() {
   const [description, setDescription] = useState("");
   const [phone, setPhone] = useState("");
   const [photos, setPhotos] = useState<string[]>([]);
+  // The saved row's photos (edit mode): the uploader never deletes them (C5).
+  const [savedPhotos, setSavedPhotos] = useState<string[]>([]);
 
   const menuFileRef = useRef<HTMLInputElement>(null);
 
@@ -222,7 +224,9 @@ function CreateFoodPageInner() {
       setMenuUrlInput(data.menu_url ?? "");
       setDescription(data.description ?? "");
       setPhone(sanitizeGePhone(data.phone));
-      setPhotos(Array.isArray(data.photos) ? data.photos : []);
+      const storedPhotos = Array.isArray(data.photos) ? data.photos : [];
+      setPhotos(storedPhotos);
+      setSavedPhotos(storedPhotos);
 
       setHydrating(false);
     })();
@@ -678,6 +682,7 @@ function CreateFoodPageInner() {
               <PhotoUploader
                 photos={photos}
                 onPhotosChange={setPhotos}
+                keepUrls={savedPhotos}
                 maxPhotos={MAX_PHOTOS}
                 variant="figma"
               />

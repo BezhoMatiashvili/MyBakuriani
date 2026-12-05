@@ -170,9 +170,14 @@ serve(async (req) => {
         if (verified_only) {
           propertyQuery = propertyQuery.eq("ownership_verified", true);
         }
+        // amenities is jsonb, so the filter takes JSON text: an array is sent
+        // as a Postgres array ({wifi}), which the database rejects (C66).
         if (Array.isArray(amenities)) {
           for (const amenity of amenities) {
-            propertyQuery = propertyQuery.contains("amenities", [amenity]);
+            propertyQuery = propertyQuery.contains(
+              "amenities",
+              JSON.stringify([amenity]),
+            );
           }
         }
 
@@ -298,10 +303,10 @@ serve(async (req) => {
       dbQuery = dbQuery.eq("renovation_status", renovation_status);
     }
 
-    // Amenities filter — check JSONB contains each amenity
+    // Amenities filter — check JSONB contains each amenity (JSON text, C66)
     if (amenities && Array.isArray(amenities) && amenities.length > 0) {
       for (const amenity of amenities) {
-        dbQuery = dbQuery.contains("amenities", [amenity]);
+        dbQuery = dbQuery.contains("amenities", JSON.stringify([amenity]));
       }
     }
 

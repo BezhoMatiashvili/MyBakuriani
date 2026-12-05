@@ -185,6 +185,8 @@ function CreateTransportPageInner() {
   const [phone, setPhone] = useState("");
   const [whatsapp, setWhatsapp] = useState("");
   const [photos, setPhotos] = useState<string[]>([]);
+  // The saved row's photos (edit mode): the uploader never deletes them (C5).
+  const [savedPhotos, setSavedPhotos] = useState<string[]>([]);
 
   useEffect(() => {
     if (!editId || !user) return;
@@ -258,7 +260,9 @@ function CreateTransportPageInner() {
       setWhatsapp(
         sanitizeGePhone((data as { whatsapp?: string | null }).whatsapp),
       );
-      setPhotos(toStringArray(data.photos));
+      const storedPhotos = toStringArray(data.photos);
+      setPhotos(storedPhotos);
+      setSavedPhotos(storedPhotos);
 
       setHydrating(false);
     })();
@@ -657,6 +661,7 @@ function CreateTransportPageInner() {
               <PhotoUploader
                 photos={photos}
                 onPhotosChange={setPhotos}
+                keepUrls={savedPhotos}
                 maxPhotos={MAX_PHOTOS}
                 variant="figma"
               />

@@ -133,6 +133,9 @@ export default function AdminBannersPage() {
   );
   const [search, setSearch] = useState("");
   const [open, setOpen] = useState(false);
+  // The opened banner's saved media: MediaUploader never deletes these (the
+  // edit may be cancelled); the PATCH route removes a replaced one (C5).
+  const [savedMedia, setSavedMedia] = useState<string[]>([]);
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -223,6 +226,7 @@ export default function AdminBannersPage() {
       placement,
       tone: spec?.renderStyle === "promo-card" ? "amber" : "orange",
     });
+    setSavedMedia([]);
     setError("");
     setOpen(true);
   }
@@ -244,6 +248,11 @@ export default function AdminBannersPage() {
       end_at: toLocalInput(b.end_at),
       sort_order: b.sort_order,
     });
+    setSavedMedia(
+      [b.image_url, b.video_url, b.video_poster_url].filter(
+        (url): url is string => !!url,
+      ),
+    );
     setError("");
     setOpen(true);
   }
@@ -630,6 +639,7 @@ export default function AdminBannersPage() {
                 kind="banner"
                 poster={form.video_poster_url || null}
                 onPosterChange={handlePosterChange}
+                keepUrls={savedMedia}
               />
 
               <BannerLivePreview

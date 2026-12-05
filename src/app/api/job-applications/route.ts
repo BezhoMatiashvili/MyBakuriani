@@ -1,5 +1,6 @@
 import { NextRequest, after } from "next/server";
 import { getCurrentUser } from "@/lib/auth/current-user";
+import { withoutMissingProfile } from "@/lib/auth/missing-profile";
 import { recordAnalyticsEvent } from "@/lib/analytics/events";
 import { createServiceClient } from "@/lib/supabase/admin";
 import {
@@ -167,27 +168,33 @@ export async function POST(req: NextRequest) {
     }
   }
 
-  const { error } = await db.from("job_applications").insert({
-    id: applicationId,
-    service_id: serviceId,
-    applicant_user_id: user?.id ?? null,
-    full_name: body.full_name.trim(),
-    phone,
-    birth_date: body.birth_date || null,
-    current_location: body.current_location?.trim().slice(0, 120) || null,
-    needs_housing: body.needs_housing === true,
-    languages: body.languages
-      .map((value) => value.trim().slice(0, 40))
-      .filter(Boolean),
-    is_non_smoker: body.is_non_smoker === true,
-    has_health_certificate: body.has_health_certificate === true,
-    has_experience: body.has_experience === true,
-    last_workplace: body.has_experience
-      ? body.last_workplace?.trim().slice(0, 240) || null
-      : null,
-    desired_salary: body.desired_salary ?? null,
-    cv_path: cvPath,
-  });
+  // An account without a profile applies as a visitor would (C8).
+  const { error } = await withoutMissingProfile(
+    (row) => db.from("job_applications").insert(row),
+    {
+      id: applicationId,
+      service_id: serviceId,
+      applicant_user_id: user?.id ?? null,
+      full_name: body.full_name.trim(),
+      phone,
+      birth_date: body.birth_date || null,
+      current_location: body.current_location?.trim().slice(0, 120) || null,
+      needs_housing: body.needs_housing === true,
+      languages: body.languages
+        .map((value) => value.trim().slice(0, 40))
+        .filter(Boolean),
+      is_non_smoker: body.is_non_smoker === true,
+      has_health_certificate: body.has_health_certificate === true,
+      has_experience: body.has_experience === true,
+      last_workplace: body.has_experience
+        ? body.last_workplace?.trim().slice(0, 240) || null
+        : null,
+      desired_salary: body.desired_salary ?? null,
+      cv_path: cvPath,
+    },
+    "applicant_user_id",
+    "job_applications_applicant_user_id_fkey",
+  );
   if (error) {
     console.error("job application submission failed", error);
     if (cvPath) {

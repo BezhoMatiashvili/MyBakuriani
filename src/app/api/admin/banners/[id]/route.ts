@@ -1,6 +1,7 @@
-import { NextRequest } from "next/server";
+import { NextRequest, after } from "next/server";
 import { revalidatePath } from "next/cache";
 import { requireAdmin } from "@/lib/auth/require-admin";
+import { removeReplacedLandingMedia } from "@/lib/landing-media-cleanup";
 import { createServiceClient } from "@/lib/supabase/admin";
 import { isBannerTone } from "@/lib/banners";
 import {
@@ -109,12 +110,17 @@ export async function PATCH(req: NextRequest, ctx: RouteContext) {
 
   const db = createServiceClient(guard.admin.userId);
 
+  // The files this edit may replace (C5): the row as read below, before the
+  // write; a failed read only skips the cleanup after the response.
+  const MEDIA = ["image_url", "video_url", "video_poster_url"] as const;
+  let before: Record<(typeof MEDIA)[number], string | null> | null = null;
+
   // Same rule as POST, judged on the row as it will be after this update. A
   // plain on/off toggle touches none of these and is never refused.
   if ("placement" in update || "image_url" in update || "video_url" in update) {
     const { data: current, error: readError } = await db
       .from("landing_banners")
-      .select("placement, image_url, video_url")
+      .select("placement, image_url, video_url, video_poster_url")
       .eq("id", id)
       .maybeSingle();
     if (readError) {
@@ -127,6 +133,7 @@ export async function PATCH(req: NextRequest, ctx: RouteContext) {
       );
     }
     if (!current) return Response.json({ error: "not found" }, { status: 404 });
+    before = current;
     const next = { ...current, ...update } as {
       placement: string;
       image_url: string | null;
@@ -144,6 +151,18 @@ export async function PATCH(req: NextRequest, ctx: RouteContext) {
     }
   }
 
+  // Only a poster-only update reaches here unread (the form sends every
+  // media field, so its saves are read above, as before).
+  if (!before && MEDIA.some((column) => column in update)) {
+    before = (
+      await db
+        .from("landing_banners")
+        .select("image_url, video_url, video_poster_url")
+        .eq("id", id)
+        .maybeSingle()
+    ).data;
+  }
+
   const { data, error } = await db
     .from("landing_banners")
     .update(update)
@@ -159,6 +178,17 @@ export async function PATCH(req: NextRequest, ctx: RouteContext) {
       },
       { status: 500 },
     );
+  }
+  if (before) {
+    // The deletion runs after the response.
+    const kept = new Set(MEDIA.map((column) => data[column]));
+    const previous = before;
+    const replaced = MEDIA.map((column) => previous[column]).filter(
+      (url) => !kept.has(url),
+    );
+    if (replaced.length > 0) {
+      after(() => removeReplacedLandingMedia(db, "banner", replaced));
+    }
   }
   revalidatePath("/", "layout");
   return Response.json({ banner: data });

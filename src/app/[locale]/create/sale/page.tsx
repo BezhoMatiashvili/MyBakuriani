@@ -318,6 +318,8 @@ function CreateSalePageInner() {
   const [phone, setPhone] = useState("");
   const [whatsapp, setWhatsapp] = useState("");
   const [photos, setPhotos] = useState<string[]>([]);
+  // The saved row's photos (edit mode): the uploader never deletes them (C5).
+  const [savedPhotos, setSavedPhotos] = useState<string[]>([]);
   const [constructionPercent, setConstructionPercent] = useState(0);
   const [unitsTotal, setUnitsTotal] = useState("");
   const [unitsSold, setUnitsSold] = useState("");
@@ -609,7 +611,9 @@ function CreateSalePageInner() {
 
       setPhone(sanitizeGePhone(data.phone));
       setWhatsapp(sanitizeGePhone(data.whatsapp));
-      setPhotos(Array.isArray(data.photos) ? data.photos : []);
+      const storedPhotos = Array.isArray(data.photos) ? data.photos : [];
+      setPhotos(storedPhotos);
+      setSavedPhotos(storedPhotos);
 
       setHydrating(false);
     })();
@@ -1745,6 +1749,7 @@ function CreateSalePageInner() {
                     <PhotoUploader
                       photos={photos}
                       onPhotosChange={setPhotos}
+                      keepUrls={savedPhotos}
                       maxPhotos={MAX_PHOTOS}
                       variant="figma"
                     />

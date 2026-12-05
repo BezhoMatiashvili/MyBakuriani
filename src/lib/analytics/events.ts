@@ -10,6 +10,7 @@ import {
   type SessionCookie,
 } from "@/lib/analytics/model";
 import { normalizePublicPageviewPath } from "@/lib/analytics/pageview";
+import { withoutMissingProfile } from "@/lib/auth/missing-profile";
 import { getClientIp } from "@/lib/client-ip";
 import {
   CONSENT_COOKIE_NAME,
@@ -74,9 +75,11 @@ export async function recordAnalyticsEvent(
       }
     }
     const geo = await lookupClientGeo(getClientIp(req));
-    const { error } = await createServiceClient()
-      .from("analytics_events")
-      .insert({
+    const db = createServiceClient();
+    // An account without a profile is recorded as a visitor (C8).
+    const { error } = await withoutMissingProfile(
+      (row) => db.from("analytics_events").insert(row),
+      {
         name: input.name,
         entity_type: input.entityType,
         entity_id: input.entityId,
@@ -90,7 +93,10 @@ export async function recordAnalyticsEvent(
         country: geo.country,
         city: geo.city,
         path,
-      });
+      },
+      "user_id",
+      "analytics_events_user_id_fkey",
+    );
     if (error) console.error("[analytics] event insert failed", error.code);
   } catch (error) {
     console.error(

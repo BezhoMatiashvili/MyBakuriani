@@ -1,5 +1,6 @@
 import { NextRequest, after } from "next/server";
 import { getCurrentUser } from "@/lib/auth/current-user";
+import { withoutMissingProfile } from "@/lib/auth/missing-profile";
 import { recordAnalyticsEvent } from "@/lib/analytics/events";
 import { createServiceClient } from "@/lib/supabase/admin";
 import {
@@ -154,18 +155,28 @@ export async function POST(
       ? body.channel
       : null;
   after(async () => {
-    await (
-      db.from as unknown as (table: "contact_reveal_events") => {
-        insert(value: Record<string, unknown>): PromiseLike<unknown>;
-      }
-    )("contact_reveal_events").insert({
-      listing_id: id,
-      listing_type: kind,
-      account_id: user?.id ?? null,
-      device_id: user ? null : device,
-      client_ip: ip,
-      channel,
-    });
+    // An account without a profile is stored with account_id NULL and still
+    // counts as a reveal (C8, C22).
+    await withoutMissingProfile(
+      (row) =>
+        (
+          db.from as unknown as (table: "contact_reveal_events") => {
+            insert(
+              value: Record<string, unknown>,
+            ): PromiseLike<{ error: unknown }>;
+          }
+        )("contact_reveal_events").insert(row),
+      {
+        listing_id: id,
+        listing_type: kind,
+        account_id: user?.id ?? null,
+        device_id: user ? null : device,
+        client_ip: ip,
+        channel,
+      },
+      "account_id",
+      "contact_reveal_events_account_id_fkey",
+    );
     if (channel) {
       await recordAnalyticsEvent(req, {
         name: channel === "call" ? "call" : "message",

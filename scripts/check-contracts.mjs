@@ -252,6 +252,123 @@ const describeSetMismatch = (label, left, leftName, right, rightName) => {
 }
 
 // ---------------------------------------------------------------------------
+// C5 — a browser uploader never deletes a file a saved row names. The edit
+// forms show the live row's files, and the row keeps naming them while an edit
+// is unsaved, failed or waiting for review (C14), so deleting them on remove
+// left live listings without photos (6 on prod, 2026-12-04). (a) PhotoUploader
+// deletes a removed photo unless it is in keepUrls, and every caller that can
+// show a saved row's photos passes them (the edit forms from the loaded row,
+// the hotel rooms through HotelRoomsEditor, the admin audit panel from the
+// listing); only ConstructionManagementModal shows fresh uploads alone.
+// (b) MediaUploader deletes a removed/replaced file unless it is in keepUrls,
+// and every caller passes the opened row's saved media (banners, ads, blog);
+// the banner and ad routes remove a replaced file after the write
+// (removeReplacedLandingMedia), as the blog route does. (c) SingleImageUploader
+// still deletes on replace/remove, so it stays on the create-only page.
+// ---------------------------------------------------------------------------
+{
+  const problems = [];
+  const one = (file, gate) => {
+    const text = read(file);
+    const calls = text.match(/(?<!function )\bdeleteStorageObject\(/g)?.length ?? 0;
+    const removes = text.match(/\.remove\(/g)?.length ?? 0;
+    if (!gate.test(text) || calls !== 1 || removes !== 1) problems.push(`${file} must remove Storage objects only through one deleteStorageObject call behind its keep rule; found ${calls} deleteStorageObject call(s) and ${removes} .remove() call(s)`);
+    return text;
+  };
+  one("src/components/forms/PhotoUploader.tsx", /if \(removed && !keepUrls\?\.includes\(removed\)\)\s*deleteStorageObject\(removed\);/);
+  one("src/components/forms/MediaUploader.tsx", /if \(!keepUrls\?\.includes\(url\)\)\s*deleteStorageObject\(url\);/);
+  // The keepUrls each element must pass, element by element (a prop elsewhere
+  // in the file proves nothing); ConstructionManagementModal shows fresh
+  // uploads only. A create form's list is filled only from the loaded row.
+  const KEEP = {
+    "src/app/[locale]/create/rental/page.tsx": "savedPhotos",
+    "src/app/[locale]/create/sale/page.tsx": "savedPhotos",
+    "src/app/[locale]/create/food/page.tsx": "savedPhotos",
+    "src/app/[locale]/create/entertainment/page.tsx": "savedPhotos",
+    "src/app/[locale]/create/transport/page.tsx": "savedPhotos",
+    "src/components/forms/HotelRoomsEditor.tsx": "keepUrls",
+    "src/components/admin/ListingAuditPanel.tsx": "listing.photos ?? undefined",
+    "src/components/seller/ConstructionManagementModal.tsx": null,
+    "src/app/[locale]/dashboard/admin/banners/page.tsx": "savedMedia",
+    "src/app/[locale]/dashboard/admin/moderation/page.tsx": "savedMedia",
+    "src/app/[locale]/dashboard/admin/seo/page.tsx": undefined,
+  };
+  const elements = (tag) => srcFiles.flatMap((f) => [...srcText.get(f).matchAll(new RegExp(String.raw`<${tag}\b([\s\S]*?)\/>`, "g"))].map((m) => [f, m[1]]));
+  const uses = elements("PhotoUploader");
+  const mediaUses = elements("MediaUploader");
+  if (!uses.length || !mediaUses.length) problems.push("no <PhotoUploader>/<MediaUploader> use found; update this check");
+  const esc = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  for (const [f, props] of [...uses, ...mediaUses, ...elements("HotelRoomsEditor")]) {
+    const key = Object.keys(KEEP).find((k) => join(k) === f);
+    if (!key) { problems.push(`${f}: an uploader use this check does not know; add it to KEEP with the saved files it must pass as keepUrls`); continue; }
+    const want = KEEP[key];
+    if (want === null) { if (/\bkeepUrls=/.test(props)) problems.push(`${f}: a fresh-only uploader passes keepUrls`); continue; }
+    if (want === undefined) { if (!/\bkeepUrls=\{/.test(props)) problems.push(`${f}: an uploader without keepUrls`); continue; }
+    if (!new RegExp(String.raw`\bkeepUrls=\{${esc(want)}\}`).test(props)) problems.push(`${f}: an uploader element must pass keepUrls={${want}} (a saved row's file would be deleted, or a fresh upload kept)`);
+  }
+  for (const name of ["rental", "sale", "food", "entertainment", "transport"]) {
+    const f = `src/app/[locale]/create/${name}/page.tsx`;
+    const text = read(f);
+    if (!/const \[savedPhotos, setSavedPhotos\] = useState<string\[\]>\(\[\]\);/.test(text) || (text.match(/setSavedPhotos\(/g)?.length ?? 0) !== 1) problems.push(`${f}: savedPhotos must start empty and be set once, from the loaded row`);
+    if (!/const storedPhotos = [^;]*data\.photos[^;]*;\s*setPhotos\(storedPhotos\);/.test(text)) problems.push(`${f}: the photos shown and savedPhotos must both come from the loaded row (storedPhotos)`);
+    if (name === "rental" && !/setSavedPhotos\(\[\s*\.\.\.storedPhotos,\s*\.\.\.storedRooms\.flatMap\(\(room\) => room\.photos\),?\s*\]\);/.test(text)) problems.push(`${f}: savedPhotos must also hold the loaded hotel rooms' photos (storedRooms)`);
+    else if (name !== "rental" && !/setSavedPhotos\(storedPhotos\);/.test(text)) problems.push(`${f}: savedPhotos must be the loaded row's photos (storedPhotos)`);
+  }
+  for (const f of ["src/app/[locale]/dashboard/admin/banners/page.tsx", "src/app/[locale]/dashboard/admin/moderation/page.tsx"]) {
+    const text = read(f);
+    // Each function's own body: up to its first line that closes at 2 spaces.
+    const body = (name) => text.match(new RegExp(String.raw`function ${name}\([^)]*\)\s*\{([\s\S]*?)\n  \}`))?.[1] ?? "";
+    if (!/setSavedMedia\(\[\]\);/.test(body("openCreate")) || !/setSavedMedia\((?!\s*\[\s*\]\s*,?\s*\))/.test(body("openEdit")) || (text.match(/setSavedMedia\(/g)?.length ?? 0) !== 2) problems.push(`${f}: savedMedia must be reset to [] in openCreate and set from the opened row in openEdit, and nowhere else`);
+  }
+  for (const [route, folder] of [["src/app/api/admin/banners/[id]/route.ts", "banner"], ["src/app/api/admin/ads/[id]/route.ts", "ads"]]) {
+    const text = read(route);
+    const write = text.search(/\.update\((?:update|patch)\)/);
+    const cleanup = text.indexOf(`removeReplacedLandingMedia(`);
+    if (write < 0 || cleanup < write || !new RegExp(`removeReplacedLandingMedia\\(\\s*db,\\s*"${folder}"`).test(text)) problems.push(`${route} must remove a replaced "${folder}/" file through removeReplacedLandingMedia after the write`);
+  }
+  const single = srcFiles.filter((f) => /from "@\/components\/forms\/SingleImageUploader"/.test(srcText.get(f)));
+  if (single.length !== 1 || single[0] !== join("src/app/[locale]/dashboard/seller/organizations/new/page.tsx")) problems.push(`SingleImageUploader deletes on replace/remove, so it may only serve the create-only organizations/new page; used by: ${single.join(", ") || "none"}`);
+  if (problems.length) problems.forEach((p) => fail(`C5: ${p}`));
+  else ok(`C5: no browser uploader deletes a saved row's file (${uses.length} PhotoUploader uses keep the loaded photos, ${mediaUses.length} MediaUploader uses keep the saved media, banner/ad routes clean up after the write, SingleImageUploader create-only)`);
+}
+
+// ---------------------------------------------------------------------------
+// C5 — scripts/cleanup-orphan-photos.mjs --commit deletes every candidate no
+// listed column names. Hotel rooms, construction updates, menus and pending
+// edits were missing, so live files would have been swept. property-photos
+// lists the columns of delete_listing's unused-file test (C64); every bucket
+// keeps what a pending edit names; nested jsonb strings are read; rows are
+// paged by id (one select stops at the API's max-rows).
+// ---------------------------------------------------------------------------
+{
+  const SWEEP = "scripts/cleanup-orphan-photos.mjs";
+  const script = read(SWEEP).replace(/^\s*\/\/[^\n]*$/gm, "");
+  const problems = [];
+  const from = script.indexOf("const BUCKETS = [");
+  const list = from < 0 ? "" : script.slice(from, script.indexOf("\n];", from) + 3);
+  const ids = [...list.matchAll(/\bid:\s*"([a-z-]+)"/g)];
+  const buckets = ids.map((m, i) => [m[1], list.slice(m.index, ids[i + 1]?.index ?? list.length)]);
+  const photos = buckets.find(([id]) => id === "property-photos")?.[1] ?? "";
+  const named = new Set([...photos.matchAll(/table:\s*"([a-z_]+)",\s*column:\s*"([a-z_]+)"/g)].map((m) => `${m[1]}.${m[2]}`));
+  // = delete_listing's remaining-reference list (C64, 20261127160000), plus the
+  // legacy avatars still in this bucket.
+  const REQUIRED = ["properties.photos", "properties.hotel_rooms", "properties.construction_image_url", "project_updates.photos", "project_updates.video_url", "services.photos", "services.menu", "services.menu_url", "service_menu_items.photo_url", "organizations.logo_url", "organizations.cover_url", "ads.banner_url", "landing_banners.image_url", "landing_banners.video_url", "landing_banners.video_poster_url", "blog_posts.image_url", "blog_posts.video_url", "blog_posts.video_poster_url", "blog_posts.content", "blog_posts.content_en", "blog_posts.content_ru", "profiles.avatar_url"];
+  const missing = REQUIRED.filter((c) => !named.has(c));
+  if (!named.size) problems.push(`could not read the property-photos refs in ${SWEEP}`);
+  else if (missing.length) problems.push(`${SWEEP} property-photos refs miss ${missing.join(", ")} (a --commit run deletes their files)`);
+  if (!/const PENDING_EDITS = \{\s*table: "content_change_requests",\s*column: "proposed_values",\s*status: "pending",?\s*\};/.test(script)) problems.push(`${SWEEP} must define PENDING_EDITS (pending content_change_requests.proposed_values)`);
+  if (!/const PENDING_BEFORE = \{\s*table: "content_change_requests",\s*column: "before_snapshot",\s*status: "pending",?\s*\};/.test(script)) problems.push(`${SWEEP} must define PENDING_BEFORE (pending content_change_requests.before_snapshot)`);
+  const noPending = buckets.filter(([, body]) => !/\bPENDING_EDITS\b/.test(body) || !/\bPENDING_BEFORE\b/.test(body)).map(([id]) => id);
+  if (!buckets.length) problems.push(`could not read the buckets of ${SWEEP}`);
+  else if (noPending.length) problems.push(`${SWEEP}: buckets without PENDING_EDITS and PENDING_BEFORE: ${noPending.join(", ")}`);
+  if (!/stringsIn\(row\[column\]\)/.test(script)) problems.push(`${SWEEP} must read every nested string of a column (stringsIn)`);
+  if (!/\.gt\("id", after\)/.test(script) || !/\.limit\(ROW_PAGE_SIZE\)/.test(script)) problems.push(`${SWEEP} must page every reference read by id`);
+  if (!/listCandidates\([^)]*\);\s*const referenced = await collectReferenced\(/.test(script)) problems.push(`${SWEEP} must list Storage before it reads the references (a row written during the run must still count)`);
+  if (problems.length) problems.forEach((p) => fail(`C5: ${p}`));
+  else ok(`C5: the orphan sweep keeps every file a listing column or a pending edit names (${named.size} property-photos refs, ${buckets.length} buckets, paged, nested strings read)`);
+}
+
+// ---------------------------------------------------------------------------
 // C3 — database.generated.ts is generator output only. A hand edit shows up as
 // a diff against the next regen; here we just make sure nobody imports the
 // generated file directly (all consumers must go through database.ts so the
@@ -655,6 +772,43 @@ const describeSetMismatch = (label, left, leftName, right, rightName) => {
   if (clients.length) problems.push(`${clients.join(", ")} build a server client outside the refusal-aware pair (a drained token bucket would delete its sessions)`);
   if (problems.length) problems.forEach((p) => fail(`C8: ${p}`));
   else ok("C8: a refused token refresh (429) is transient and createClient()/updateSession() keep the browser's cookie (refusalAwareFetch + dropsDeletion); no other server client reads the cookie jar");
+}
+
+// ---------------------------------------------------------------------------
+// C8 — an account that signed in but never finished /auth/register has no
+// profiles row, so every foreign key to profiles(id) refuses its id (23503).
+// (a) The optional-user writers below retry through withoutMissingProfile
+// naming their own <table>_<column>_fkey (Postgres's name for an inline
+// `references`), and nothing else calls it; (b) each column is a nullable
+// `uuid references public.profiles(id) on delete set null` in the migrations;
+// (c) the helper is import-free (scripts/unit loads it bare).
+// ---------------------------------------------------------------------------
+{
+  const problems = [];
+  const helper = "src/lib/auth/missing-profile.ts";
+  const writers = [
+    ["src/app/api/track/view/route.ts", "page_views", "user_id"],
+    ["src/lib/analytics/events.ts", "analytics_events", "user_id"],
+    ["src/app/api/listings/[kind]/[id]/contact/route.ts", "contact_reveal_events", "account_id"],
+    ["src/app/api/job-applications/route.ts", "job_applications", "applicant_user_id"],
+  ];
+  if (/^\s*import (?!type\b)/m.test(read(helper))) problems.push(`${helper} has a runtime import (scripts/unit loads it bare)`);
+  const listed = writers.map(([f]) => join(f));
+  const extra = srcFiles.filter((f) => f !== join(helper) && /\bwithoutMissingProfile\(/.test(srcText.get(f)) && !listed.includes(f));
+  if (extra.length) problems.push(`withoutMissingProfile is called outside the listed writers: ${extra.join(", ")} (list it here once its column is nullable ON DELETE SET NULL)`);
+  const sql = readdirSync(join(root, "supabase/migrations")).filter((f) => f.endsWith(".sql")).sort()
+    .map((f) => read(join("supabase/migrations", f)).replace(/--[^\n]*/g, "")).join("\n");
+  for (const [file, table, column] of writers) {
+    const t = read(file);
+    if (!t.includes(`"${table}"`) || !new RegExp(`withoutMissingProfile\\([\\s\\S]*?"${column}",\\s*"${table}_${column}_fkey"`).test(t))
+      problems.push(`${file} must write ${table} through withoutMissingProfile(…, "${column}", "${table}_${column}_fkey")`);
+    if (!new RegExp(`create table if not exists public\\.${table}\\s*\\([^;]*?\\n\\s*${column}\\s+uuid\\s+references\\s+public\\.profiles\\(id\\)\\s+on\\s+delete\\s+set\\s+null\\s*[,)]`, "i").test(sql))
+      problems.push(`${table}.${column} is not a nullable uuid references public.profiles(id) on delete set null in the migrations`);
+    if (new RegExp(`alter\\s+table[^;]*\\b${table}\\b[^;]*(alter\\s+column\\s+${column}\\s+set\\s+not\\s+null|(drop|rename)\\s+constraint\\s+(if\\s+exists\\s+)?${table}_${column}_fkey)`, "i").test(sql))
+      problems.push(`a migration makes ${table}.${column} NOT NULL or drops/renames ${table}_${column}_fkey (the NULL retry would fail or never match)`);
+  }
+  if (problems.length) problems.forEach((p) => fail(`C8/missing profile: ${p}`));
+  else ok("C8/missing profile: page_views, analytics_events, contact_reveal_events and job_applications keep an account without a profile as NULL through withoutMissingProfile (own <table>_<column>_fkey, nullable ON DELETE SET NULL); import-free helper, no other caller");
 }
 
 // ---------------------------------------------------------------------------
@@ -4668,7 +4822,8 @@ const describeSetMismatch = (label, left, leftName, right, rightName) => {
 // ---------------------------------------------------------------------------
 // C66 — public search. (a) amenities is jsonb: an array passed to .contains is
 // sent as a Postgres array and rejected (every amenity search then shows
-// nothing), so /search passes JSON text; (b) no browser code calls the search
+// nothing), so /search passes JSON text, and so do the edge functions (the
+// search function answered 500 to every amenity search); (b) no browser code calls the search
 // edge function (search/page.tsx computes the results); (c) the pages that push
 // a search use the locale-aware router, or en/ru land on Georgian; (d) the
 // matcher stays import-free and its amenity codes are codes the forms store.
@@ -4678,6 +4833,9 @@ const describeSetMismatch = (label, left, leftName, right, rightName) => {
   for (const [file, text] of srcText) {
     if (/\.contains\(\s*["']amenities["']\s*,\s*\[/.test(text)) problems.push(`${file}: .contains("amenities", ...) must get JSON text, not an array`);
     if (/functions\/v1\/search\b|\.invoke\(\s*["']search["']/.test(text)) problems.push(`${file}: the app must not call the search edge function`);
+  }
+  for (const file of walk("supabase/functions", [".ts"])) {
+    if (/\.contains\(\s*["']amenities["']\s*,\s*\[/.test(read(file))) problems.push(`${file}: .contains("amenities", ...) must get JSON text, not an array`);
   }
   const page = read("src/app/[locale]/search/page.tsx");
   if (!/\.contains\("amenities", JSON\.stringify\(amenities\)\)/.test(page)) problems.push(`src/app/[locale]/search/page.tsx must filter amenities with JSON.stringify(amenities)`);
@@ -4701,7 +4859,7 @@ const describeSetMismatch = (label, left, leftName, right, rightName) => {
   if (!named.length) problems.push(`${matcher}: no amenity words found`);
   for (const code of named) if (!stored.has(code)) problems.push(`${matcher}: "${code}" is not an amenity code in listing-options.ts`);
   if (problems.length) problems.forEach((p) => fail(`C66: ${p}`));
-  else ok(`C66: /search is computed server-side, amenities are filtered as JSON, search pushes keep the locale, ${new Set(named).size} amenity words name stored codes`);
+  else ok(`C66: /search is computed server-side, amenities are filtered as JSON (app and edge functions), search pushes keep the locale, ${new Set(named).size} amenity words name stored codes`);
 }
 
 // ---------------------------------------------------------------------------

@@ -1,6 +1,7 @@
-import { NextRequest } from "next/server";
+import { NextRequest, after } from "next/server";
 import { revalidatePath } from "next/cache";
 import { requireAdmin } from "@/lib/auth/require-admin";
+import { removeReplacedLandingMedia } from "@/lib/landing-media-cleanup";
 import { createServiceClient } from "@/lib/supabase/admin";
 import { safeHttpsUrl } from "@/lib/security";
 import { isCreativeMediaUrl } from "@/lib/banner-creative";
@@ -130,6 +131,13 @@ export async function PATCH(req: NextRequest, ctx: RouteContext) {
   }
 
   const db = createServiceClient(guard.admin.userId);
+  // The file this edit may replace, read before the write (one small read on
+  // a media save); a failed read only skips the cleanup below (C5).
+  const before =
+    "banner_url" in patch
+      ? (await db.from("ads").select("banner_url").eq("id", id).maybeSingle())
+          .data
+      : null;
   const { data, error } = await db
     .from("ads")
     .update(patch)
@@ -146,6 +154,11 @@ export async function PATCH(req: NextRequest, ctx: RouteContext) {
     );
   }
   if (error) return Response.json({ error: error.message }, { status: 500 });
+  if (before && before.banner_url !== data.banner_url) {
+    // The deletion runs after the response.
+    const replaced = before.banner_url;
+    after(() => removeReplacedLandingMedia(db, "ads", [replaced]));
+  }
   revalidatePath("/", "layout");
   return Response.json({ ad: data });
 }

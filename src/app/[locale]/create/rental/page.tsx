@@ -227,6 +227,8 @@ function CreateRentalPageInner() {
   const [phone, setPhone] = useState("");
   const [whatsapp, setWhatsapp] = useState("");
   const [photos, setPhotos] = useState<string[]>([]);
+  // The saved row's photos (edit mode): the uploader never deletes them (C5).
+  const [savedPhotos, setSavedPhotos] = useState<string[]>([]);
 
   useEffect(() => {
     if (!editId || !user) return;
@@ -328,7 +330,12 @@ function CreateRentalPageInner() {
         setMealsIncluded(rules.meals_included);
       setPhone(sanitizeGePhone(data.phone));
       setWhatsapp(sanitizeGePhone(data.whatsapp));
-      setPhotos(Array.isArray(data.photos) ? data.photos : []);
+      const storedPhotos = Array.isArray(data.photos) ? data.photos : [];
+      setPhotos(storedPhotos);
+      setSavedPhotos([
+        ...storedPhotos,
+        ...storedRooms.flatMap((room) => room.photos),
+      ]);
 
       // Hydrate availability for the next-30-day window from existing rows
       const { data: blocks } = await blocksQuery;
@@ -992,6 +999,7 @@ function CreateRentalPageInner() {
                     <HotelRoomsEditor
                       rooms={hotelRooms}
                       onChange={setHotelRooms}
+                      keepUrls={savedPhotos}
                       error={invalidFields.has("hotelRooms")}
                       invalidIndex={
                         invalidFields.has("hotelRooms") &&
@@ -1333,6 +1341,7 @@ function CreateRentalPageInner() {
                   <PhotoUploader
                     photos={photos}
                     onPhotosChange={setPhotos}
+                    keepUrls={savedPhotos}
                     maxPhotos={10}
                   />
                 </div>

@@ -242,6 +242,9 @@ export default function ModerationPage() {
   const [search, setSearch] = useState("");
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [formState, setFormState] = useState<FormState>(INITIAL_FORM_STATE);
+  // The opened ad's saved media: MediaUploader never deletes it (the edit may
+  // be cancelled); the PATCH route removes a replaced one (C5).
+  const [savedMedia, setSavedMedia] = useState<string[]>([]);
   const [formError, setFormError] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -369,6 +372,7 @@ export default function ModerationPage() {
 
   function openCreate() {
     setFormState(INITIAL_FORM_STATE);
+    setSavedMedia([]);
     setFormError("");
     setIsModalOpen(true);
   }
@@ -390,6 +394,7 @@ export default function ModerationPage() {
           ? ""
           : String(ad.frequency_cap_per_day),
     });
+    setSavedMedia(ad.banner_url ? [ad.banner_url] : []);
     setFormError("");
     setIsModalOpen(true);
   }
@@ -1102,6 +1107,7 @@ export default function ModerationPage() {
                 }
                 kind="ads"
                 label={t("bannerMedia")}
+                keepUrls={savedMedia}
               />
 
               <BannerLivePreview

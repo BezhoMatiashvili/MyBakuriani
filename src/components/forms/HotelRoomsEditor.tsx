@@ -26,6 +26,8 @@ interface Props {
   /** Index of the room the last validation stopped at (red border). */
   invalidIndex?: number | null;
   error?: boolean;
+  /** The saved listing's photos: their uploaders never delete them (C5). */
+  keepUrls?: string[];
 }
 
 /** The rooms of a hotel listing (C45), step 3 of the rental wizard. */
@@ -34,6 +36,7 @@ export default function HotelRoomsEditor({
   onChange,
   invalidIndex = null,
   error = false,
+  keepUrls,
 }: Props) {
   const t = useTranslations("CreateRental.hotel");
 
@@ -172,6 +175,7 @@ export default function HotelRoomsEditor({
             <PhotoUploader
               photos={room.photos}
               onPhotosChange={(photos) => update(room.key, { photos })}
+              keepUrls={keepUrls}
               maxPhotos={ROOM_PHOTOS_MAX}
             />
           </RoomField>

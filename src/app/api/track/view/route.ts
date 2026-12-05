@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { getCurrentUser } from "@/lib/auth/current-user";
+import { withoutMissingProfile } from "@/lib/auth/missing-profile";
 import { classifyDevice } from "@/lib/analytics/device";
 import { lookupClientGeo } from "@/lib/analytics/geoip";
 import {
@@ -148,9 +149,10 @@ export async function POST(req: NextRequest) {
   const geo = await lookupClientGeo(ip);
 
   const db = createServiceClient();
-  const { data, error } = await db
-    .from("page_views")
-    .insert({
+  // An account without a profile is stored as a visitor (C8, C49).
+  const { data, error } = await withoutMissingProfile(
+    (row) => db.from("page_views").insert(row).select("id").single(),
+    {
       visitor_id: visitorId,
       user_id: userId,
       path,
@@ -164,9 +166,10 @@ export async function POST(req: NextRequest) {
       device,
       country: geo.country,
       city: geo.city,
-    })
-    .select("id")
-    .single();
+    },
+    "user_id",
+    "page_views_user_id_fkey",
+  );
   if (error || !data) {
     console.error("[pageview] insert failed", error?.code);
     return withCookies(new NextResponse(null, { status: 503 }), visitorId);

@@ -227,6 +227,8 @@ function CreateEntertainmentPageInner() {
   const [price, setPrice] = useState("");
   const [priceUnit, setPriceUnit] = useState<PriceUnit>("1h");
   const [photos, setPhotos] = useState<string[]>([]);
+  // The saved row's photos (edit mode): the uploader never deletes them (C5).
+  const [savedPhotos, setSavedPhotos] = useState<string[]>([]);
 
   const [phone, setPhone] = useState("");
   const [whatsapp, setWhatsapp] = useState("");
@@ -293,7 +295,9 @@ function CreateEntertainmentPageInner() {
         }
       }
 
-      setPhotos(Array.isArray(data.photos) ? data.photos : []);
+      const storedPhotos = Array.isArray(data.photos) ? data.photos : [];
+      setPhotos(storedPhotos);
+      setSavedPhotos(storedPhotos);
 
       setPhone(sanitizeGePhone(data.phone));
       setWhatsapp(
@@ -612,6 +616,7 @@ function CreateEntertainmentPageInner() {
           <PhotoUploader
             photos={photos}
             onPhotosChange={setPhotos}
+            keepUrls={savedPhotos}
             maxPhotos={MAX_PHOTOS}
             variant="figma"
           />

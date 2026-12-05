@@ -868,6 +868,7 @@ function PropertyForm({
         <PhotoUploader
           photos={effective<string[]>("photos", []) as string[]}
           onPhotosChange={(next) => setField("photos", next)}
+          keepUrls={listing.photos ?? undefined}
           maxPhotos={20}
         />
       </Section>
@@ -1271,6 +1272,7 @@ function ServiceForm({
         <PhotoUploader
           photos={effective<string[]>("photos", []) as string[]}
           onPhotosChange={(next) => setField("photos", next)}
+          keepUrls={listing.photos ?? undefined}
           maxPhotos={20}
         />
       </Section>

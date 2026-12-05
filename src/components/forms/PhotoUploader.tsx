@@ -56,6 +56,9 @@ interface PhotoUploaderProps {
   onPhotosChange: (photos: string[]) => void;
   maxPhotos?: number;
   variant?: "default" | "figma";
+  // Files a saved row still points at (an edit that may be cancelled, failed
+  // or waiting for review, C14): never deleted here (C5).
+  keepUrls?: string[];
 }
 
 /** Badge marking the cover photo (always photos[0]). */
@@ -204,6 +207,7 @@ export default function PhotoUploader({
   onPhotosChange,
   maxPhotos = 10,
   variant = "default",
+  keepUrls,
 }: PhotoUploaderProps) {
   const t = useTranslations("PhotoUploader");
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -489,9 +493,9 @@ export default function PhotoUploader({
     (index: number) => {
       const removed = photos[index];
       onPhotosChange(photos.filter((_, i) => i !== index));
-      if (removed) deleteStorageObject(removed);
+      if (removed && !keepUrls?.includes(removed)) deleteStorageObject(removed);
     },
-    [photos, onPhotosChange, deleteStorageObject],
+    [photos, onPhotosChange, deleteStorageObject, keepUrls],
   );
 
   // Move the chosen photo to the front so every photos[0] reader shows it as
